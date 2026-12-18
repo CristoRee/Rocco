@@ -87,12 +87,14 @@ say(p, "haceme unas tortas fritas");
 await run(1300);
 check("tortas fritas: 2", count(p, "rocco:torta_frita") === 2 && count(p, "minecraft:wheat") === 0);
 
-// ---------- mate compartido
+// ---------- mate compartido (con un mate propio del jugador, que no se tiene que perder)
+const lent = (e) => inv(e).slots.reduce((n, s) => n + (s && s.typeId === "rocco:mate" && s.props["rocco:prestado"] ? s.amount : 0), 0);
+inv(p).addItem(new ItemStack("rocco:mate", 1));
 say(p, "cebame un mate");
 let rounds = 0;
 for (let i = 0; i < 4000 && rounds < 10; i++) {
   await run(1);
-  if (count(p, "rocco:mate") > 0) {
+  if (lent(p) > 0) {
     await run(20);
     world.afterEvents.itemCompleteUse.fire({ source: p, itemStack: new ItemStack("rocco:mate") });
     rounds++;
@@ -100,7 +102,12 @@ for (let i = 0; i < 4000 && rounds < 10; i++) {
 }
 await run(200);
 check("tomo varios mates (" + rounds + ")", rounds >= 3);
-check("no te queda el mate", count(p, "rocco:mate") === 0);
+check("no te queda el mate de Rocco", lent(p) === 0);
+check("tu propio mate sigue en tu inventario", count(p, "rocco:mate") === 1);
+takeOwnMate: {
+  const slots = inv(p).slots;
+  for (let i = 0; i < slots.length; i++) if (slots[i] && slots[i].typeId === "rocco:mate") slots[i] = undefined;
+}
 
 // ---------- Roco Cola
 say(p, "dame una roco cola");

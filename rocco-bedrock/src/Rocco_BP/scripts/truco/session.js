@@ -2,14 +2,14 @@
 // formularios en vez de la pantalla de cartas. Rocco saca la mesa y las sillas con magia, se
 // sienta, reparte, piensa, canta y festeja con las animaciones de la escena; las cartas jugadas
 // quedan boca arriba sobre la mesa.
-import { system, world, ItemStack } from "@minecraft/server";
+import { system, world, ItemStack, HudVisibility, HudElement } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { Game, RoccoAI, rules, T, LABELS, card } from "./game.js";
 import { rt, play, say, setFace, owner, displayName, sound, cutAnim } from "../rocco.js";
 import { line } from "../offline.js";
 import { now, choice, chance, dist2, safe, passable, standable } from "../util.js";
-import { inventoryOf, takeItem } from "../items.js";
-import { comeNear } from "../activities.js";
+import { inventoryOf, takeItem, lentMate, takeLentMate } from "../items.js";
+import { comeNear, stopAll } from "../activities.js";
 
 const PLAYER = 0;
 const ROCCO = 1;
@@ -49,10 +49,12 @@ export function inviteTruco(rocco, player) {
     return;
   }
   const r = rt(rocco);
-  if (r.scene || r.task) {
-    say(rocco, line("travel_busy"), "bored");
+  // Cocinando no larga la parrilla; lo liviano (un mate solo, un baile) lo deja para jugar.
+  if (r.scene) {
+    say(rocco, line("cook_already"), "smug");
     return;
   }
+  if (r.task) stopAll(rocco);
   say(rocco, line("truco_invite"), "cheer");
   const form = new ModalFormData()
     .title({ translate: "gui.rocco.truco.lobby.title" })
@@ -186,8 +188,16 @@ function seatPlayer(s, tries = 0) {
   const chair = s.chairs[1];
   if (!chair || !chair.isValid || riding(s.player, chair)) return;
   const seat = safe("asiento", () => chair.getComponent("minecraft:rideable"));
-  if (seat && safe("sentarte", () => seat.addRider(s.player))) return;
+  if (seat && safe("sentarte", () => seat.addRider(s.player))) {
+    // La vida de la silla (como la de un caballo) tapaba el marcador: se esconde mientras juega.
+    horseHealth(s.player, false);
+    return;
+  }
   if (tries < 20) system.runTimeout(() => seatPlayer(s, tries + 1), 2);
+}
+
+export function horseHealth(player, visible) {
+  safe("hud", () => player.onScreenDisplay.setHudVisibility(visible ? HudVisibility.Reset : HudVisibility.Hide, [HudElement.HorseHealth]));
 }
 
 // ---------------------------------------------------------------- cartas en la mesa
@@ -399,7 +409,7 @@ function tickMate(s) {
   if (now() < s.waitUntil) return true;
   switch (s.mateStage) {
     case "cebar": {
-      const left = safe("dar mate", () => inventoryOf(s.player)?.addItem(new ItemStack("rocco:mate", 1)));
+      const left = safe("dar mate", () => inventoryOf(s.player)?.addItem(lentMate()));
       if (left) {
         s.mateStage = null;
         return false;
@@ -413,7 +423,7 @@ function tickMate(s) {
     case "wait":
       if (s.drank || now() > s.mateUntil) {
         if (s.drank) say(s.rocco, line("truco_mate_good"), "happy");
-        takeItem(inventoryOf(s.player), "rocco:mate", 64);
+        takeLentMate(inventoryOf(s.player));
         s.drank = false;
         anim(s, "truco_mate_back_frente", 0);
         s.mateStage = "back";
@@ -506,7 +516,10 @@ export function end(s) {
   sessions.delete(s.rocco.id);
   const rocco = s.rocco;
   clearCards(s);
-  if (s.player.isValid) takeItem(inventoryOf(s.player), "rocco:mate", 64);
+  if (s.player.isValid) {
+    takeLentMate(inventoryOf(s.player));
+    horseHealth(s.player, true);
+  }
   for (const e of [s.table, ...s.chairs]) {
     if (e && e.isValid) {
       puff(e.dimension, e.location);

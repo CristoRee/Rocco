@@ -17,6 +17,8 @@ PROPERTIES = {
     "rocco:talk": {"type": "bool", "default": False, "client_sync": True},
     "rocco:eating": {"type": "bool", "default": False, "client_sync": True},
     "rocco:plant": {"type": "bool", "default": True, "client_sync": True},
+    # Sin daño (plantado, despertando, en la tumba o saliendo): lo prende el script con el estado.
+    "rocco:safe": {"type": "bool", "default": True, "client_sync": False},
     "rocco:pack": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:garden": {"type": "bool", "default": False, "client_sync": True},
     "rocco:mate": {"type": "bool", "default": False, "client_sync": True},
@@ -44,7 +46,6 @@ def rocco_entity():
         "rocco:planted": {
             "minecraft:movement": {"value": 0.0},
             "minecraft:knockback_resistance": {"value": 1.0},
-            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
             "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
         },
         # Despierto: camina, se defiende y te sigue (las metas de seguir van aparte).
@@ -88,25 +89,28 @@ def rocco_entity():
         "rocco:tamed": {"minecraft:is_tamed": {}},
         # Sentado a la mesa del truco: lo ubica el script (0,5625 arriba de su silla, como en Java).
         "rocco:seated": {
-            "minecraft:physics": {"has_gravity": False, "has_collision": False},
             "minecraft:movement": {"value": 0.0},
             "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
             "minecraft:knockback_resistance": {"value": 1.0},
         },
-        # En la tumba: no lo pueden lastimar.
+        # La fisica va en dos grupos que se intercambian, nunca en la base: si el grupo de sentado
+        # la pisara, al sacarlo Bedrock podria dejarlo sin fisica (sin choque con el suelo).
+        "rocco:phys_normal": {"minecraft:physics": {}},
+        "rocco:phys_seated": {"minecraft:physics": {"has_gravity": False, "has_collision": False}},
+        # En la tumba: quieto (que no lo lastimen lo decide la propiedad rocco:safe).
         "rocco:grave": {
             "minecraft:movement": {"value": 0.0},
-            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
             "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
         },
     }
     events = {
-        "minecraft:entity_spawned": {"add": {"component_groups": ["rocco:planted"]}},
+        "minecraft:entity_spawned": {"add": {"component_groups": ["rocco:planted", "rocco:phys_normal"]}},
+        "rocco:physics": {"add": {"component_groups": ["rocco:phys_normal"]}, "remove": {"component_groups": ["rocco:phys_seated"]}},
         "rocco:tamed": {"add": {"component_groups": ["rocco:tamed"]}},
-        "rocco:seat": {"add": {"component_groups": ["rocco:seated", "rocco:busy"]},
-                       "remove": {"component_groups": ["rocco:active"]}},
-        "rocco:unseat": {"add": {"component_groups": ["rocco:active"]},
-                         "remove": {"component_groups": ["rocco:seated", "rocco:busy"]}},
+        "rocco:seat": {"add": {"component_groups": ["rocco:seated", "rocco:busy", "rocco:phys_seated"]},
+                       "remove": {"component_groups": ["rocco:active", "rocco:phys_normal"]}},
+        "rocco:unseat": {"add": {"component_groups": ["rocco:active", "rocco:phys_normal"]},
+                         "remove": {"component_groups": ["rocco:seated", "rocco:busy", "rocco:phys_seated"]}},
         "rocco:interacted": {"add": {"component_groups": ["rocco:noop"]}},
         "rocco:died": {"add": {"component_groups": ["rocco:grave"]},
                        "remove": {"component_groups": ["rocco:active", "rocco:follow", "rocco:stay", "rocco:hunt_hostiles", "rocco:busy"]}},
@@ -125,16 +129,20 @@ def rocco_entity():
     }
     components = {
         "minecraft:type_family": {"family": ["rocco", "mob", "companion"]},
-        # Un golpe que lo mataria lo deja en la tumba (el script lo maneja), como en Java. Va en
-        # la base para que valga tambien ocupado o sentado; plantado y en la tumba lo pisan sus
-        # grupos (no le hace nada ningun golpe).
+        # Un solo sensor, en la base (un grupo que trae el suyo lo reemplaza, y al sacar el grupo
+        # Bedrock puede dejarlo sin ninguno). Plantado o en la tumba no le hace nada ningun golpe
+        # (propiedad rocco:safe). Un golpe que lo mataria no se aplica y lo manda a la tumba, como
+        # en Java. Sin "min" en la vida: con min 1 el juego lo daba por muerto igual (mensaje de
+        # muerte, sin choque con el suelo y sin recibir mas golpes) aunque el script lo moviera.
         "minecraft:damage_sensor": {"triggers": [
+            {"on_damage": {"filters": {"test": "bool_property", "domain": "rocco:safe", "operator": "==", "value": True}},
+             "deals_damage": "no"},
             {"on_damage": {"filters": {"test": "has_damage", "value": "fatal"}, "event": "rocco:died"},
              "deals_damage": "no"},
             {"cause": "fall", "deals_damage": "no"},
         ]},
         "minecraft:collision_box": {"width": 0.6, "height": 1.3},
-        "minecraft:health": {"value": 40, "max": 40, "min": 1},
+        "minecraft:health": {"value": 40, "max": 40},
         "minecraft:attack": {"damage": 4},
         "minecraft:movement.basic": {},
         "minecraft:navigation.walk": {
@@ -143,7 +151,6 @@ def rocco_entity():
         },
         "minecraft:jump.static": {},
         "minecraft:can_climb": {},
-        "minecraft:physics": {},
         "minecraft:nameable": {"always_show": False, "allow_name_tag_renaming": True},
         "minecraft:persistent": {},
         "minecraft:tameable": {"probability": 0.0, "tame_event": {"event": "rocco:tamed", "target": "self"}},

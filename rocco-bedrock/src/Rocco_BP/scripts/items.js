@@ -2,6 +2,29 @@
 import { ItemStack } from "@minecraft/server";
 import { safe } from "./util.js";
 
+// El mate que presta Rocco (ronda de mate, truco) va marcado: al devolverlo se saca solo ese, nunca
+// los mates propios del jugador.
+const LENT = "rocco:prestado";
+
+export function lentMate() {
+  const stack = new ItemStack("rocco:mate", 1);
+  safe("marca", () => stack.setDynamicProperty(LENT, true));
+  return stack;
+}
+
+export function takeLentMate(container) {
+  if (!container) return 0;
+  let taken = 0;
+  for (let i = 0; i < container.size; i++) {
+    const s = container.getItem(i);
+    if (s && s.typeId === "rocco:mate" && safe("marca", () => s.getDynamicProperty(LENT)) === true) {
+      container.setItem(i, undefined);
+      taken++;
+    }
+  }
+  return taken;
+}
+
 export function inventoryOf(entity) {
   return safe("inventario", () => entity.getComponent("minecraft:inventory")?.container);
 }

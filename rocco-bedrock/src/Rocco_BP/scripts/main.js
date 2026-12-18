@@ -10,7 +10,7 @@ import { openMenu, giveHeld, equipBackpack } from "./menu.js";
 import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
 import { onRoccoHit, onRoccoHurt, onDied, rise, gearSlot, equipFrom } from "./combat.js";
 import { eatFood, playerDrankMate, busy, stopAll } from "./activities.js";
-import { trucoMateDrunk, endAllFor, sweepOrphans } from "./truco/session.js";
+import { trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
 import { heldItem, setHeldItem, isFood } from "./items.js";
 
 // ---------------------------------------------------------------- comandos
@@ -100,6 +100,8 @@ world.afterEvents.playerSpawn.subscribe((event) => {
   const player = event.player;
   system.runTimeout(() => {
     if (!player.isValid) return;
+    // Si se fue a mitad de un truco, que no le quede escondida la vida de la montura.
+    horseHealth(player, true);
     safe("brotar", () => onFirstJoin(player));
     safe("regalo", () => onReturn(player));
   }, 60);

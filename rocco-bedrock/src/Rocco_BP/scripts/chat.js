@@ -173,7 +173,7 @@ export function doVerb(rocco, player, verb, arg) {
       giveCola(rocco, player);
       return;
     case "mate":
-      if (!drinkMate(rocco)) say(rocco, line("travel_busy"), "bored");
+      if (!drinkMate(rocco)) say(rocco, line("cook_already"), "smug");
       return;
     case "cebar_mate":
       shareMate(rocco, player);

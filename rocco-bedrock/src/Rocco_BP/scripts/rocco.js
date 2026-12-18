@@ -84,6 +84,7 @@ export function state(rocco) {
 export function setState(rocco, value) {
   setData(rocco, "state", value);
   safe("planta", () => rocco.setProperty("rocco:plant", value === "plant" || value === "awakening"));
+  safe("sin daño", () => rocco.setProperty("rocco:safe", value !== "active"));
 }
 
 export function ownerId(rocco) {

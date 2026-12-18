@@ -193,6 +193,9 @@ function tickOne(rocco, t) {
     safe("mochila", () => rocco.setProperty("rocco:pack", data(rocco, "pack", 0)));
     if (s === "awakening") setState(rocco, "plant");
     if (s === "rising") setState(rocco, "active");
+    // Fisica y proteccion segun el estado (un Rocco de una version anterior no las trae).
+    safe("fisica", () => rocco.triggerEvent("rocco:physics"));
+    safe("sin daño", () => rocco.setProperty("rocco:safe", state(rocco) !== "active"));
     // Si el mundo se cerro a mitad de un truco o de cocinar, que no quede sentado ni clavado.
     if (state(rocco) === "active") {
       safe("levantar", () => {

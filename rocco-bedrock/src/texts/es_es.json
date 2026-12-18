@@ -56,5 +56,6 @@
   "rocco.truco.level": "Cómo juega Rocco",
   "rocco.truco.mate": "Mate entre manos",
   "rocco.truco.for": "para",
-  "rocco.ia.error": "§e[Rocco]§r La IA está conectada pero falló la última vez:"
+  "rocco.ia.error": "§e[Rocco]§r La IA está conectada pero falló la última vez:",
+  "action.hint.exit.rocco:truco_silla": "Apretá :_input_key.sneak: para levantarte"
 }

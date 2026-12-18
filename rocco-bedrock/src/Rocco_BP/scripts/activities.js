@@ -5,7 +5,7 @@ import { system, ItemStack } from "@minecraft/server";
 import { rt, play, say, setFace, sound, owner, particle, cutAnim, setData, data } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, chance, dist2, safe } from "./util.js";
-import { inventoryOf, takeItem, giveToPlayer, countItem } from "./items.js";
+import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate } from "./items.js";
 
 /** Sonidos en ticks de la animacion: si la animacion cambio en el medio, no suenan. */
 function timed(rocco, anim, cues) {
@@ -108,7 +108,7 @@ function shareStep(rocco, step, anim) {
 function endShare(rocco, category) {
   const d = rt(rocco).taskData;
   const player = d ? owner(rocco) : undefined;
-  if (player) takeItem(inventoryOf(player), "rocco:mate", 64);
+  if (player) takeLentMate(inventoryOf(player));
   if (category) say(rocco, line(category), "happy");
   play(rocco, "mate_put_away");
   system.runTimeout(() => {
@@ -123,7 +123,7 @@ function endShare(rocco, category) {
 export function playerDrankMate(player, rocco) {
   const r = rt(rocco);
   if (r.task !== "share" || !r.taskData || r.taskData.player !== player.id) return false;
-  takeItem(inventoryOf(player), "rocco:mate", 64);
+  takeLentMate(inventoryOf(player));
   sound(rocco, "rocco.mate_slurp", 0.6);
   r.taskData.drank = true;
   return true;
@@ -177,7 +177,7 @@ export function tickShare(rocco) {
       shareStep(rocco, "give", "mate_give");
       return;
     case "give": {
-      const left = safe("dar mate", () => inventoryOf(player)?.addItem(new ItemStack("rocco:mate", 1)));
+      const left = safe("dar mate", () => inventoryOf(player)?.addItem(lentMate()));
       if (left) {
         endShare(rocco, "mate_share_no_room");
         return;

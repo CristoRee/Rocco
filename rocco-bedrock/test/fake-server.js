@@ -19,19 +19,24 @@ function signal() {
 export const CommandPermissionLevel = { Any: 0, GameDirectors: 1, Admin: 2 };
 export const CustomCommandParamType = { String: "String", Integer: "Integer" };
 export const CustomCommandStatus = { Success: 0, Failure: 1 };
+export const HudVisibility = { Hide: 0, Reset: 1 };
+export const HudElement = { HorseHealth: 10 };
 
 export class ItemStack {
   constructor(typeId, amount = 1) {
     this.typeId = typeId.includes(":") ? typeId : "minecraft:" + typeId;
     this.amount = amount;
     this.nameTag = undefined;
+    this.props = {};
   }
+  setDynamicProperty(id, value) { this.props[id] = value; }
+  getDynamicProperty(id) { return this.props[id]; }
   getComponent(id) {
     const foods = ["beef", "bread", "apple", "cooked_beef", "porkchop", "torta_frita", "asado_de_tira", "mate", "roco_cola"];
     if (id === "minecraft:food" && foods.some((f) => this.typeId.endsWith(f))) return { nutrition: 4 };
     return undefined;
   }
-  clone() { const s = new ItemStack(this.typeId, this.amount); return s; }
+  clone() { const s = new ItemStack(this.typeId, this.amount); s.props = { ...this.props }; return s; }
 }
 
 export class Container {
@@ -39,13 +44,16 @@ export class Container {
   getItem(i) { const s = this.slots[i]; return s ? s.clone() : undefined; }
   setItem(i, s) { this.slots[i] = s ? s.clone() : undefined; }
   addItem(stack) {
+    // Como el juego: el mate no se apila (de a 1) y lo guardado conserva sus propiedades.
+    const max = stack.typeId === "rocco:mate" ? 1 : 64;
+    const same = (s) => JSON.stringify(s.props || {}) === JSON.stringify(stack.props || {});
     let left = stack.amount;
     for (let i = 0; i < this.size && left > 0; i++) {
       const s = this.slots[i];
-      if (s && s.typeId === stack.typeId && s.amount < 64) { const add = Math.min(64 - s.amount, left); s.amount += add; left -= add; }
+      if (s && s.typeId === stack.typeId && same(s) && s.amount < max) { const add = Math.min(max - s.amount, left); s.amount += add; left -= add; }
     }
     for (let i = 0; i < this.size && left > 0; i++) {
-      if (!this.slots[i]) { const add = Math.min(64, left); this.slots[i] = new ItemStack(stack.typeId, add); left -= add; }
+      if (!this.slots[i]) { const add = Math.min(max, left); const put = stack.clone(); put.amount = add; this.slots[i] = put; left -= add; }
     }
     return left > 0 ? new ItemStack(stack.typeId, left) : undefined;
   }
@@ -66,7 +74,7 @@ export class Entity {
     this.rotation = { x: 0, y: 0 };
     this.components = {};
     if (typeId === "rocco:rocco") {
-      Object.assign(this.props, { "rocco:anim": 0, "rocco:seq": 0, "rocco:face": 0, "rocco:talk": false, "rocco:eating": false, "rocco:plant": true,
+      Object.assign(this.props, { "rocco:anim": 0, "rocco:seq": 0, "rocco:face": 0, "rocco:talk": false, "rocco:eating": false, "rocco:plant": true, "rocco:safe": true,
         "rocco:pack": 0, "rocco:garden": false, "rocco:mate": false, "rocco:bits": 0, "rocco:armor_head": 0, "rocco:armor_chest": 0,
         "rocco:armor_legs": 0, "rocco:armor_feet": 0, "rocco:weapon": 0, "rocco:weapon_mat": 0, "rocco:shield": false });
       this.components["minecraft:inventory"] = { container: new Container(54) };
@@ -118,7 +126,7 @@ export class Player extends Entity {
       getEquipment(slot) { return slot === "Mainhand" ? self.getComponent("inventory").container.getItem(0) : undefined; },
       setEquipment(slot, s) { if (slot === "Mainhand") self.getComponent("inventory").container.setItem(0, s); return true; },
     };
-    this.onScreenDisplay = { setActionBar: (t) => { this.actionbar = t; } };
+    this.onScreenDisplay = { setActionBar: (t) => { this.actionbar = t; }, setHudVisibility: (v, e) => { this.hud = v; } };
   }
   sendMessage(m) { const t = typeof m === "string" ? m : JSON.stringify(m); this.inbox.push(t); log.messages.push(this.name + " <- " + t); }
 }
