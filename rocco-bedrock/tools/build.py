@@ -77,6 +77,32 @@ def build_geometry():
     return names
 
 
+def clean_geometry():
+    """Saca las caras transparentes y ajusta los bordes de la textura (ver geo_clean.py)."""
+    import client_gen
+    import geo_clean
+    import item_gen
+    tex = os.path.join(RP, "textures", "entity", "rocco")
+    gear = [os.path.join(tex, "rocco_armor_%s.png" % m) for m in client_gen.ARMOR_MATERIALS]
+    gear += [os.path.join(tex, "rocco_weapon_%s.png" % m) for m in client_gen.WEAPON_MATERIALS]
+    models = {
+        "rocco": [os.path.join(tex, "rocco.png")] + gear,
+        "truco_mesa": [os.path.join(tex, "truco_mesa.png")],
+        "truco_silla": [os.path.join(tex, "truco_silla.png")],
+    }
+    for item, (_, texture) in item_gen.ITEMS.items():
+        models["item_" + item] = [os.path.join(tex, "items", texture + ".png")]
+    total = [0, 0]
+    for name, textures in models.items():
+        path = os.path.join(RP, "models", "entity", name + ".geo.json")
+        geo = read_json(path)
+        removed, adjusted = geo_clean.clean(geo, textures)
+        total[0] += removed
+        total[1] += adjusted
+        write_json(path, geo)
+    print("modelos: %d caras transparentes sacadas, %d ajustadas" % tuple(total))
+
+
 # ---------------------------------------------------------------- animaciones
 
 def plain_keyframes(channel):
@@ -511,6 +537,9 @@ def main():
     build_client_entity(anim_names, particles, sounds)
     import data_gen
     data_gen.write_all(BP, RP, JAVA, ASSETS, write_json)
+    import item_gen
+    item_gen.write_all(ASSETS, RP, read_json, write_json)
+    clean_geometry()
     import java_port
     print("frases y patrones de OfflineRocco:", java_port.write_offline(JAVA_SRC, BP))
     ia = os.path.join(OUT, "Rocco_IA_BP")
