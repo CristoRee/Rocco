@@ -4,6 +4,8 @@
 
 ### Nuevo
 - **Voz y micrófono con proveedor propio:** además de Fish Audio y Deepgram, en la configuración de Voz y de Micrófono está "Proveedor propio", para cualquier servicio compatible con la API de OpenAI. Voz: OpenAI, o uno gratis en tu PC como Kokoro. Micrófono: Groq (Whisper, con capa gratis), OpenAI o un Whisper en tu PC. Se completa la dirección, la clave, el modelo y (en la voz) el nombre de la voz. Con voz propia no hay emociones en la voz ni voces de imitación.
+- **Micrófono y voz en servidores, con tu propia clave:** en un servidor que no tiene configurado el micrófono o la voz de Rocco, cada jugador puede usar su clave en **Mods > Rocco > Config > Mis claves** (Deepgram para el micrófono, Fish Audio para la voz). Tu PC pasa tu voz a texto y al servidor le llega solo el texto; la voz de Rocco se genera en tu PC con tu clave. Las claves nunca salen de tu PC. Si el servidor las tiene, todo sigue como antes. El dueño lo puede apagar con `stt.allowClientTranscription` y `voice.allowClientVoice` en `config/rocco-common.toml`.
+- **El aviso correcto cuando no se puede usar el micrófono:** en tu mundo te manda a la config del Micrófono; en un servidor te dice que pongas tu clave en Mis claves o se lo pidas al dueño, o que ahí está desactivado. Como mucho uno cada 20 segundos, en tu idioma, y sin grabar nada. En un servidor, la pantalla de config muestra de dónde sale el micrófono y la voz ("lo da el servidor" o "con tu clave").
 
 ### Cambiado
 - **Pelea con los creepers:** ahora los ataca de fábrica, y los creepers lo ignoran: si les pega no se dan vuelta a perseguirlo y nunca explotan por él. Con vos, como siempre en Minecraft.
@@ -15,6 +17,7 @@
 - **Contesta mucho más rápido cuando la IA se traba:** si el modelo está saturado o tarda más de 10 segundos, prueba enseguida otro modelo rápido de la misma IA (primero el que trae Rocco de fábrica) y sigue con ese un rato, en vez de insistir con el lento. Contesta igual la IA, pero en segundos y no en un minuto. Un modelo retirado se reemplaza por el rápido de fábrica, y con más de una IA configurada le pregunta también a la siguiente a los 3,5 segundos. Además, la conexión con la IA, la voz y el micrófono se reutiliza entre pedidos.
 
 ### Arreglado
+- **No cargaba con Forge 1.20.1 más viejos** (`NoSuchMethodException: RoccoMod.<init>()`, por ejemplo con Forge 47.2.18). Ahora anda desde **Forge 47.1.0** (lo mínimo que pide también GeckoLib), y si tu Forge es más viejo, Forge lo avisa claro.
 - **El regalo al volver** a veces no llegaba: si el juego se cerraba de golpe (desde el launcher, un cuelgue, apagar la PC) no quedaba anotado cuándo te fuiste. Ahora se anota también mientras jugás.
 - **Un barquito en miniatura flotando quieto** durante las tortas fritas (también en el asado, el truco y la botella rota) cuando Rocco caminaba.
 - **Mensajes que no eran órdenes se tomaban como órdenes** y se contestaban con frases predeterminadas en vez de la IA. "Conseguí pan para nosotros" se entendía como "conseguí pan" y respondía "Me faltan 48 de trigo para hacer pan". Ahora lo que le contás ("yo...", "recién...", "te traje...", "para nosotros") y los verbos en -ir que se escriben igual como orden o como pasado ("conseguí", "abrí", "subí") los contesta la IA, si hay una.
