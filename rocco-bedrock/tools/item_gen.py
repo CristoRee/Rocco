@@ -19,8 +19,10 @@ for _n in range(1, 7):
 # Donde queda la mano en Bedrock (en pixeles de modelo). El hueso al que se pega el item no esta
 # orientado como en Java: estos valores dejan el modelo derecho en la mano y se ajustaron mirando
 # el juego (como referencia, el catalejo de Bedrock usa posicion 2, 25, -1 en primera persona).
-# "yaw": giro extra del modelo sobre su eje vertical (asi se ve el frente, como en Java).
-FIRST_PERSON = {"position": [0, 20, 0], "rotation": [90, 45, 0], "yaw": -90}
+FIRST_PERSON = {"position": [0, 21, 3], "rotation": [102, 45, 0], "scale": 1.45}
+# Java mira el item de cerca y desde la izquierda; en Bedrock la mano queda mas de frente. Estos
+# giros extra (primera persona) dejan cada item como se ve en Java (comparado con capturas).
+FIRST_PERSON_FIX = {"mochila": [0, -90, 0], "botella_rota": [0, 0, 62]}
 THIRD_PERSON = {"position": [1, 22, 0], "rotation": [0, 0, 0]}
 
 
@@ -55,7 +57,7 @@ def element_to_cube(el, tw, th):
     return cube
 
 
-def display_anim(display, base, upright=False):
+def display_anim(display, base, upright=False, fix=None):
     """Transformacion de display de Java (traslacion en pixeles, rotacion XYZ, escala) como
     animacion de Bedrock sobre el hueso 'display', mas el ajuste fijo de la mano. En tercera
     persona el item queda siempre parado (en Java cada uno compensaba la mano con su rotacion X)."""
@@ -64,15 +66,18 @@ def display_anim(display, base, upright=False):
     if upright:
         r[0] = 0
     s = display.get("scale", [1, 1, 1])
+    # Java gira el item primero en Z, despues en Y y al final en X; un hueso de Bedrock lo hace al
+    # reves (X, Y, Z). Por eso cada giro va en su propio hueso: rot_x (padre) > rot_y > rot_z (hijo).
+    # Signos como los pasa GeckoLib: x e y cambian de signo, z no.
     return {
         "loop": True,
         "bones": {
-            "hand": {"position": base["position"], "rotation": base["rotation"]},
-            "display": {
-                "position": [_r(-t[0]), _r(t[1]), _r(t[2])],
-                "rotation": [_r(-r[0]), _r(-r[1] + base.get("yaw", 0)), _r(r[2])],
-                "scale": [_r(s[0]), _r(s[1]), _r(s[2])],
-            },
+            "hand": {"position": base["position"], "rotation": base["rotation"],
+                     "scale": base.get("scale", 1)},
+            "display": {"position": [_r(-t[0]), _r(t[1]), _r(t[2])], "rotation": fix or [0, 0, 0]},
+            "rot_x": {"rotation": [_r(-r[0]), 0, 0]},
+            "rot_y": {"rotation": [0, _r(-r[1]), 0]},
+            "rot_z": {"rotation": [0, 0, _r(r[2])], "scale": [_r(s[0]), _r(s[1]), _r(s[2])]},
         },
     }
 
@@ -97,7 +102,10 @@ def write_all(assets, rp, read_json, write_json):
                     {"name": "hand", "pivot": [0, 0, 0],
                      "binding": "q.item_slot_to_bone_name(c.item_slot)"},
                     {"name": "display", "parent": "hand", "pivot": [0, 0, 0]},
-                    {"name": "model", "parent": "display", "pivot": [0, 0, 0], "cubes": cubes},
+                    {"name": "rot_x", "parent": "display", "pivot": [0, 0, 0]},
+                    {"name": "rot_y", "parent": "rot_x", "pivot": [0, 0, 0]},
+                    {"name": "rot_z", "parent": "rot_y", "pivot": [0, 0, 0]},
+                    {"name": "model", "parent": "rot_z", "pivot": [0, 0, 0], "cubes": cubes},
                 ],
             }],
         })
@@ -106,7 +114,8 @@ def write_all(assets, rp, read_json, write_json):
         display = base.get("display", model.get("display", {}))
         first = "animation.rocco.item_%s.first_person" % item
         third = "animation.rocco.item_%s.third_person" % item
-        animations[first] = display_anim(display.get("firstperson_righthand", {}), FIRST_PERSON)
+        fix = next((v for k, v in FIRST_PERSON_FIX.items() if item.startswith(k)), None)
+        animations[first] = display_anim(display.get("firstperson_righthand", {}), FIRST_PERSON, fix=fix)
         animations[third] = display_anim(display.get("thirdperson_righthand", {}), THIRD_PERSON, True)
         write_json(os.path.join(rp, "attachables", item + ".json"), {
             "format_version": "1.10.0",
