@@ -176,10 +176,12 @@ check("en 15 minutos libre dijo algo", log.messages.length > msgs);
 
 // ---------- regalo al volver
 world.setDynamicProperty("rocco:left:" + p.id, Date.now() - 30 * 3600 * 1000);
-const items = inv(p).slots.filter(Boolean).length;
+// Se cuentan las unidades, no los casilleros: el regalo puede apilarse sobre algo que ya tenias.
+const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount, 0);
+const items = units();
 world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
 await run(200);
-check("regalo al volver despues de 30 horas", inv(p).slots.filter(Boolean).length > items);
+check("regalo al volver despues de 30 horas", units() > items);
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));
 origWarn("\nErrores de ejecucion: " + errors.length);
