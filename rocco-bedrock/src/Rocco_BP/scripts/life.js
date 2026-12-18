@@ -10,7 +10,7 @@ import { now, chance, randInt, choice, dist2, safe, passable, standable } from "
 import { busy, poseAnim, drinkMate, drinkCola, tickShare, wave, sleep, standUp } from "./activities.js";
 import { tickCooking } from "./cooking.js";
 import { showGear, restoreGrave, onFightEnded } from "./combat.js";
-import { giveToPlayer } from "./items.js";
+import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
 
 const MINUTE = 1200;
@@ -196,6 +196,8 @@ function tickOne(rocco, t) {
     // Fisica y proteccion segun el estado (un Rocco de una version anterior no las trae).
     safe("fisica", () => rocco.triggerEvent("rocco:physics"));
     safe("sin daño", () => rocco.setProperty("rocco:safe", state(rocco) !== "active"));
+    // Si el mundo se cerro mientras comia o regalaba algo, que no le quede en la mano.
+    roccoHolds(rocco, undefined);
     // Si el mundo se cerro a mitad de un truco o de cocinar, que no quede sentado ni clavado.
     if (state(rocco) === "active") {
       safe("levantar", () => {
@@ -284,7 +286,9 @@ export function onReturn(player) {
     const items = presentItems(Math.min(hours, 24 * 7));
     const category = hours >= 24 * 7 ? "present_week" : hours >= 24 ? "present_day" : "present_hours";
     say(rocco, line(category, { hours: Math.round(hours) }), "cheer");
-    play(rocco, "give_seed");
+    const ticks = play(rocco, "give_seed");
+    // Lo muestra en la mano mientras te lo da (como en Java).
+    if (items.length) roccoHoldsFor(rocco, items[0].typeId, ticks);
     for (const stack of items) giveToPlayer(player, stack);
     sound(rocco, "rocco.gift_seed", 0.8);
   }, 100);

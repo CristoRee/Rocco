@@ -89,6 +89,12 @@ export class Entity {
     if (typeId === "rocco:truco_mesa") this.props["rocco:size"] = 0;
     if (typeId === "rocco:truco_carta") this.props["rocco:card"] = 40;
   }
+  runCommand(cmd) {
+    const m = /^replaceitem entity @s slot\.weapon\.mainhand 0 (\S+)$/.exec(cmd);
+    if (!m) throw new Error("comando no simulado: " + cmd);
+    this.mainhand = m[1] === "air" ? undefined : m[1];
+    return { successCount: 1 };
+  }
   getProperty(k) { if (!(k in this.props)) throw new Error("propiedad desconocida " + k + " en " + this.typeId); return this.props[k]; }
   setProperty(k, v) {
     if (!this.isValid) throw new Error("entidad invalida");

@@ -273,6 +273,12 @@ def items():
         "roco_cola": item("roco_cola", food(2, 0.3, "drink", 1.6, True, "rocco:roco_cola_half"), 16),
         "roco_cola_half": item("roco_cola_half", food(2, 0.3, "drink", 1.6, True, "rocco:roco_cola_empty"), 16),
         "roco_cola_empty": item("roco_cola_empty", {}, 16),
+        # Solo para mostrar: la Roco Cola que Rocco tiene en la mano cuando te la da (la de verdad es
+        # un modelo 3D que en su mano quedaria mal ubicado). No aparece en el menu creativo.
+        "cola_en_mano": item("cola_en_mano", {
+            "minecraft:icon": {"textures": {"default": "rocco_roco_cola"}},
+            "minecraft:display_name": {"value": "item.rocco:roco_cola"},
+        }, 1, "items"),
         "botella_rota": item("botella_rota", {
             "minecraft:damage": 3, "minecraft:durability": {"max_durability": 40},
             "minecraft:hand_equipped": True, "minecraft:can_destroy_in_creative": False,

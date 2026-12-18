@@ -8,7 +8,7 @@ import { Game, RoccoAI, rules, T, LABELS, card } from "./game.js";
 import { rt, play, say, setFace, owner, displayName, sound, cutAnim } from "../rocco.js";
 import { line } from "../offline.js";
 import { now, choice, chance, dist2, safe, passable, standable } from "../util.js";
-import { inventoryOf, takeItem, lentMate, takeLentMate } from "../items.js";
+import { inventoryOf, takeItem, lentMate, takeLentMate, roccoHoldsFor } from "../items.js";
 import { comeNear, stopAll } from "../activities.js";
 
 const PLAYER = 0;
@@ -266,6 +266,8 @@ function events(s) {
           const t = e.call;
           const kind = t === T.FLOR || t === T.CONTRAFLOR_AL_RESTO ? "flor" : t === T.TRUCO || t === T.RETRUCO || t === T.VALE_CUATRO ? "truco" : "envido";
           anim(s, "truco_call_" + kind);
+          // Cantando flor saca una flor de la cabeza (como en Java).
+          if (kind === "flor") roccoHoldsFor(s.rocco, "minecraft:poppy", 40);
           say(s.rocco, line(s.mood === "farol" ? "truco_bluff" : kind === "flor" ? "truco_flor" : kind === "truco" ? "truco_call" : t === T.FALTA_ENVIDO ? "truco_falta" : "truco_envido"), kind === "truco" ? "smug" : "happy");
         }
         break;

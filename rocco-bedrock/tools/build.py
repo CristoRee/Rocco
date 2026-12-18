@@ -67,6 +67,13 @@ def build_geometry():
     for bone in model["bones"]:
         if bone["name"] in rocco_data.LOCATORS:
             bone.setdefault("locators", {})[bone["name"]] = list(bone["pivot"])
+    # Lo que Rocco tiene en la mano (la comida que come, lo que regala) lo dibuja Bedrock en el hueso
+    # "rightItem". Va adentro de "held", que es el que mueven y achican las animaciones (en Java se
+    # dibuja ahi mismo). "rocco_item" lo acomoda: derecho, de frente y del tamaño de su patita.
+    held = next(b for b in model["bones"] if b["name"] == "held")
+    model["bones"].append({"name": "rocco_item", "parent": "held", "pivot": list(held["pivot"])})
+    model["bones"].append({"name": "rightItem", "parent": "rocco_item", "pivot": list(held["pivot"])})
+    names |= {"rocco_item", "rightItem"}
     missing = [n for n in rocco_data.LOCATORS if n not in names]
     if missing:
         raise SystemExit("faltan huesos localizadores en el modelo: " + ", ".join(missing))

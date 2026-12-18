@@ -1,5 +1,5 @@
 // Inventarios: el de Rocco (su componente minecraft:inventory) y el del jugador.
-import { ItemStack } from "@minecraft/server";
+import { ItemStack, system } from "@minecraft/server";
 import { safe } from "./util.js";
 
 // El mate que presta Rocco (ronda de mate, truco) va marcado: al devolverlo se saca solo ese, nunca
@@ -75,6 +75,22 @@ export function heldItem(player) {
 
 export function setHeldItem(player, stack) {
   safe("mano", () => player.getComponent("minecraft:equippable")?.setEquipment("Mainhand", stack));
+}
+
+/**
+ * Lo que Rocco muestra en la mano (la comida que come, lo que regala). Se dibuja en su hueso
+ * rightItem y lo mueve la animacion; sin typeId, mano vacia.
+ */
+export function roccoHolds(rocco, typeId) {
+  safe("mano de Rocco", () => rocco.runCommand("replaceitem entity @s slot.weapon.mainhand 0 " + (typeId || "air")));
+}
+
+/** Lo tiene en la mano un rato (lo que dura la animacion) y despues la deja vacia. */
+export function roccoHoldsFor(rocco, typeId, ticks) {
+  roccoHolds(rocco, typeId);
+  system.runTimeout(() => {
+    if (rocco.isValid) roccoHolds(rocco, undefined);
+  }, Math.max(1, ticks));
 }
 
 /** Gasta uno del item que tiene en la mano. */

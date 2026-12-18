@@ -5,7 +5,7 @@ import { system, ItemStack } from "@minecraft/server";
 import { rt, play, say, setFace, sound, owner, particle, cutAnim, setData, data } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, chance, dist2, safe } from "./util.js";
-import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate } from "./items.js";
+import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate, roccoHolds } from "./items.js";
 
 /** Sonidos en ticks de la animacion: si la animacion cambio en el medio, no suenan. */
 function timed(rocco, anim, cues) {
@@ -32,6 +32,10 @@ export function setTask(rocco, task, ticks) {
 
 export function clearTask(rocco) {
   const r = rt(rocco);
+  if (r.holding) {
+    r.holding = false;
+    roccoHolds(rocco, undefined);
+  }
   r.task = null;
   r.taskUntil = 0;
   r.taskData = null;
@@ -224,6 +228,7 @@ export function giveCola(rocco, player) {
   }
   const ticks = play(rocco, "give_cola");
   setTask(rocco, "give", ticks);
+  holdWhile(rocco, "rocco:cola_en_mano");
   rt(rocco).lastColaGift = now();
   say(rocco, line("cola_give"), "cheer");
   system.runTimeout(() => {
@@ -277,8 +282,16 @@ export function wave(rocco) {
   return oneShot(rocco, "wave", "wave", "happy");
 }
 
-export function eatFood(rocco, bad) {
-  return oneShot(rocco, bad ? "food_eat_bad" : "food_eat", "eat", bad ? "sad" : "bliss");
+export function eatFood(rocco, bad, typeId) {
+  const ok = oneShot(rocco, bad ? "food_eat_bad" : "food_eat", "eat", bad ? "sad" : "bliss");
+  if (ok && typeId) holdWhile(rocco, typeId);
+  return ok;
+}
+
+/** Muestra el item en su mano hasta que termina la tarea (clearTask lo saca), como en Java. */
+function holdWhile(rocco, typeId) {
+  rt(rocco).holding = true;
+  roccoHolds(rocco, typeId);
 }
 
 // ---------------------------------------------------------------- sentarse y dormir

@@ -215,7 +215,7 @@ function feed(rocco, player, held) {
     held.amount -= 1;
     setHeldItem(player, held);
   }
-  eatFood(rocco, bad);
+  eatFood(rocco, bad, held.typeId);
   sound(rocco, "rocco.chew", 0.8);
   const health = rocco.getComponent("minecraft:health");
   if (health && !bad) safe("curar", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + 6)));

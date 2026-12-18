@@ -122,8 +122,14 @@ def body_visibility(kids, ranges, index):
                 vis.show_when(bone, "v.face_shown == %d" % i)
     vis.show_when("mouth_talk", "q.property('rocco:talk') || q.property('rocco:eating')")
     vis.show_when("plant", "q.property('rocco:plant')")
+    # Como en Java: la mochila no se ve plantado, en la tumba, dormido, en el bote, a caballo ni
+    # sentado a la mesa del truco (el respaldo de la silla la atravesaria).
+    no_pack = ["q.property('rocco:plant')", in_range(ranges, "grave"), in_range(ranges, "truco")]
+    no_pack += ["v.a == %d" % index[n] for n in sorted(index)
+                if n in ("sleep", "sleep_start", "wake_up", "plant", "plant_idle")
+                or n.startswith("boat_") or n.startswith("ride_horse_")]
     for tier in range(1, 7):
-        vis.show_when("backpack_%d" % tier, "q.property('rocco:pack') == %d" % tier)
+        vis.show_when("backpack_%d" % tier, "q.property('rocco:pack') == %d && !(%s)" % (tier, " || ".join(no_pack)))
     vis.show_when("garden", "q.property('rocco:garden')")
     vis.show_when("lid_garden", "q.property('rocco:garden')")
     for bones in ARMOR_BONES.values():
@@ -228,6 +234,7 @@ def controller(ordered, index):
 def client_entity(anim_names, particles, sounds):
     anims = {short(n): n for n in anim_names}
     anims["ctrl_main"] = "controller.animation.rocco.main"
+    anims["held_item"] = "animation.rocco.held_item"
     textures = {"default": "textures/entity/rocco/rocco"}
     for m in ARMOR_MATERIALS:
         textures["armor_" + m] = "textures/entity/rocco/rocco_armor_" + m
@@ -251,6 +258,8 @@ def client_entity(anim_names, particles, sounds):
             "description": {
                 "identifier": "rocco:rocco",
                 "materials": {"default": "entity_alphatest", "gear": "entity_alphatest"},
+                # Dibuja lo que tiene en la mano (la comida, lo que regala) en el hueso rightItem.
+                "enable_attachables": True,
                 "textures": textures,
                 "geometry": {"default": "geometry.rocco.entity"},
                 "animations": anims,
@@ -263,6 +272,7 @@ def client_entity(anim_names, particles, sounds):
                     ],
                     "animate": [
                         "ctrl_main",
+                        "held_item",
                         {"talk": "(q.property('rocco:talk') && !q.property('rocco:eating')) ? 1 : 0"},
                         {"blink": "(!q.property('rocco:plant') && !q.property('rocco:eating') && !(%s)) ? 1 : 0" % closed_expr},
                     ],
@@ -397,6 +407,25 @@ def anim_lengths(rp):
     return {short(k): v.get("animation_length", 0) for k, v in data["animations"].items()}
 
 
+# Lo que tiene en la mano: Bedrock lo dibuja como en la mano de un jugador; en Java se dibuja derecho,
+# de frente y a 0,34 de su tamaño en el hueso held (RoccoRenderer, HELD_ITEM_SCALE). Ajustado mirando el juego.
+HELD_ITEM = {"position": [-2.5, -1.5, 0], "rotation": [-90, 0, 0], "scale": 0.34}
+
+
+# Solo se ve en las animaciones que lo usan (como en Java): fuera de ellas el hueso held queda quieto
+# y lo que tuviera en la mano asomaria al costado hasta que el script lo saca.
+HELD_ANIMS = ("food_eat", "potion_drink", "give_", "truco_call_flor")
+
+
+def held_item_animation(index):
+    using = [i for n, i in sorted(index.items()) if n.startswith(HELD_ANIMS)]
+    shown = " || ".join("v.a == %d" % i for i in using)
+    scale = "(%s) ? %s : 0" % (shown, HELD_ITEM["scale"])
+    return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {
+        "loop": True, "bones": {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"],
+                                               "scale": scale}}}}}
+
+
 def write_all(rp, anim_names, particles, sounds, write_json, bp=None):
     geo = json.load(open(os.path.join(rp, "models", "entity", "rocco.geo.json"), encoding="utf-8"))
     kids = children_map(geo["minecraft:geometry"][0]["bones"])
@@ -407,6 +436,7 @@ def write_all(rp, anim_names, particles, sounds, write_json, bp=None):
     write_json(os.path.join(rp, "render_controllers", "rocco.render_controllers.json"),
                render_controllers(kids, ranges, index), pretty=True)
     furniture(write_json, rp)
+    write_json(os.path.join(rp, "animations", "rocco_held.animation.json"), held_item_animation(index), pretty=True)
     lengths = anim_lengths(rp)
     table = {n: {"id": index[n], "length": lengths.get(n, 0)} for n in ordered}
     if bp:
