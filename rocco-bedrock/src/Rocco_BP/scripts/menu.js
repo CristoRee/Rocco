@@ -7,7 +7,7 @@ import { tr, safe } from "./util.js";
 import { hear, doVerb, aiAvailable, teleportToOwner } from "./chat.js";
 import { inventoryOf, listItems, heldItem, setHeldItem, giveToPlayer, addItem } from "./items.js";
 import { equipFrom, unequipAll, gearSlot, gear } from "./combat.js";
-import { busy } from "./activities.js";
+import { busy, showOff } from "./activities.js";
 
 const CAPACITY = [27, 36, 45, 54, 54, 54, 54];
 
@@ -248,7 +248,7 @@ export function equipBackpack(rocco, player, held) {
     seen.push(tier);
     setJson(rocco, "packs_seen", seen);
   }
-  play(rocco, "backpack_show");
+  showOff(rocco, "backpack_show");
   sound(rocco, "rocco.backpack_equip", 0.8);
 }
 

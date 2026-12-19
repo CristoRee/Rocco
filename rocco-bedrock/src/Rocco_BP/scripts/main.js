@@ -5,7 +5,7 @@ import {
 import { isRocco, roccoOf, rt, state, ownerId, play, say, setFace, sound, forget } from "./rocco.js";
 import { line } from "./offline.js";
 import { safe, now } from "./util.js";
-import { tickAll, tickPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
+import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
 import { openMenu, giveHeld, equipBackpack } from "./menu.js";
 import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
 import { onRoccoHit, onRoccoHurt, onDied, rise, gearSlot, equipFrom } from "./combat.js";
@@ -98,17 +98,18 @@ system.beforeEvents.startup.subscribe((event) => {
 world.afterEvents.playerSpawn.subscribe((event) => {
   if (!event.initialSpawn) return;
   const player = event.player;
+  safe("regalo", () => onReturn(player));
   system.runTimeout(() => {
     if (!player.isValid) return;
     // Si se fue a mitad de un truco, que no le quede escondida la vida de la montura.
     horseHealth(player, true);
     safe("brotar", () => onFirstJoin(player));
-    safe("regalo", () => onReturn(player));
   }, 60);
 });
 
 world.beforeEvents.playerLeave.subscribe((event) => {
   const id = event.player.id;
+  forgetPresence(id);
   system.run(() => {
     safe("hora", () => world.setDynamicProperty("rocco:left:" + id, Date.now()));
   });
@@ -238,7 +239,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
   const hurt = event.hurtEntity;
   if (!isRocco(hurt)) return;
   rt(hurt).lastHitAt = now();
-  // Su vida no baja de 1 (minecraft:health "min"): llegar ahi es el golpe que lo hubiera matado.
+  // El golpe mortal lo frena el damage_sensor (evento rocco:died). Esto es el respaldo: medio corazon.
   if (atFloor(hurt)) {
     system.run(() => safe("tumba", () => onDied(hurt)));
     return;
@@ -311,6 +312,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
 system.runInterval(() => tickAll(), 1);
 system.runInterval(() => safe("presencia", () => tickPresence()), 1200);
+system.runInterval(() => safe("regalo", () => tickGifts()), 40);
 system.runInterval(() => safe("piezas sueltas", () => sweepOrphans()), 200);
 
 world.afterEvents.playerLeave?.subscribe((event) => {

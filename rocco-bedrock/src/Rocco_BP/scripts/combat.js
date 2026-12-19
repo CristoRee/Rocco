@@ -9,7 +9,7 @@ import { rt, play, say, setFace, json, setJson, owner, ownerId, state, setState,
 import { line } from "./offline.js";
 import { now, choice, safe } from "./util.js";
 import { giveToPlayer } from "./items.js";
-import { clearTask } from "./activities.js";
+import { clearTask, showOff } from "./activities.js";
 
 const SLOTS = ["head", "chest", "legs", "feet"];
 const SLOT_SUFFIX = { head: "_helmet", chest: "_chestplate", legs: "_leggings", feet: "_boots" };
@@ -85,8 +85,7 @@ export function equipFrom(rocco, player, stack) {
   g[slot] = stack.typeId;
   setJson(rocco, "gear", g);
   showGear(rocco);
-  play(rocco, "equip_proud");
-  setFace(rocco, "smug", 60);
+  if (showOff(rocco, "equip_proud")) setFace(rocco, "smug", 60);
   sound(rocco, "rocco.backpack_equip", 0.8);
   return true;
 }
@@ -156,6 +155,7 @@ export function onRoccoHurt(rocco, amount, source) {
   const health = rocco.getComponent("minecraft:health");
   if (!health) return;
   const attacker = source?.damagingEntity;
+  rt(rocco).lastHurtAt = now();
   let refund = 0;
   if (attacker && attacker.id === ownerId(rocco)) refund = amount;
   else refund = amount * Math.min(0.8, armorPoints(rocco) * 0.04);

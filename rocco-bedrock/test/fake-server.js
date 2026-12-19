@@ -149,6 +149,7 @@ class Block {
 
 class Dimension {
   constructor(id) { this.id = id; this.entities = []; }
+  getLightLevel() { return 15; }
   getEntities(q) { return this.entities.filter((e) => !q?.type || e.typeId === q.type); }
   spawnEntity(type, loc) {
     const e = new Entity(type, this, loc);

@@ -33,6 +33,9 @@ function tr(key, ...args) {
   return { translate: key, with: args.map(String) };
 }
 
+// Los cantos traen sus signos (¡Truco!) y "¡Rocco cantó ...!" tambien: van una sola vez.
+const bare = (call) => String(call).replace(/[¡!]/g, "");
+
 function seatName(s, seat) {
   return seat === ROCCO ? displayName(s.rocco) : s.player.name;
 }
@@ -261,7 +264,7 @@ function events(s) {
         }
         break;
       case "CALL":
-        tell(s, tr("gui.rocco.truco.called", seatName(s, e.seat), e.text));
+        tell(s, tr("gui.rocco.truco.called", seatName(s, e.seat), bare(e.text)));
         if (e.seat === ROCCO) {
           const t = e.call;
           const kind = t === T.FLOR || t === T.CONTRAFLOR_AL_RESTO ? "flor" : t === T.TRUCO || t === T.RETRUCO || t === T.VALE_CUATRO ? "truco" : "envido";
@@ -326,25 +329,30 @@ function events(s) {
 function scoreboard(s) {
   const g = s.game;
   safe("marcador", () => s.player.onScreenDisplay.setActionBar(
-    s.player.name + " " + g.score[PLAYER] + "  —  " + displayName(s.rocco) + " " + g.score[ROCCO] + "   (a " + g.rules.targetPoints + ")",
+    s.player.name + " " + g.score[PLAYER] + "  —  " + displayName(s.rocco) + " " + g.score[ROCCO] + "   (" + g.rules.targetPoints + ")",
   ));
 }
 
 // ---------------------------------------------------------------- tu turno: el formulario
 
+/** Como va la mesa, para arriba de los botones (cada jugador lo lee en su idioma). */
 function tableText(s) {
   const g = s.game;
-  const lines = [];
-  lines.push(s.player.name + " " + g.score[PLAYER] + " - " + displayName(s.rocco) + " " + g.score[ROCCO] + " (a " + g.rules.targetPoints + ")");
-  if (g.muestra !== null) lines.push("Muestra: " + card.name(g.muestra));
+  const me = s.player.name;
+  const him = displayName(s.rocco);
+  const parts = [{ text: me + " " + g.score[PLAYER] + " - " + him + " " + g.score[ROCCO] + " (" + g.rules.targetPoints + ")" }];
+  if (g.muestra !== null) parts.push({ text: "\n" }, { translate: "gui.rocco.truco.muestra" }, { text: ": " + card.name(g.muestra) });
   for (let t = 0; t <= g.trick && t < 3; t++) {
     const mine = g.played[t][PLAYER];
     const his = g.played[t][ROCCO];
     if (mine === null && his === null) continue;
-    lines.push("Baza " + (t + 1) + ": vos " + (mine === null ? "-" : card.name(mine)) + " / Rocco " + (his === null ? "-" : card.name(his)));
+    parts.push({ text: "\n" + (t + 1) + ") " + [[me, mine], [him, his]].filter(([, c]) => c !== null).map(([who, c]) => who + ": " + card.name(c)).join(" / ") });
   }
-  if (g.phase === "RESPONSE" && g.callerSeat === ROCCO) lines.push("§eRocco canto " + LABELS[g.pending === "TRUCO" ? [T.TRUCO, T.RETRUCO, T.VALE_CUATRO][g.pendLevel - 1] : g.envChain[g.envChain.length - 1] ?? T.FLOR] + "§r");
-  return lines.join("\n");
+  if (g.phase === "RESPONSE" && g.callerSeat === ROCCO) {
+    const call = LABELS[g.pending === "TRUCO" ? [T.TRUCO, T.RETRUCO, T.VALE_CUATRO][g.pendLevel - 1] : g.envChain[g.envChain.length - 1] ?? T.FLOR];
+    parts.push({ text: "\n§e" }, tr("gui.rocco.truco.called", him, bare(call)), { text: "§r" });
+  }
+  return { rawtext: parts };
 }
 
 function showTurn(s) {
@@ -366,8 +374,8 @@ function showTurn(s) {
     s.formOpen = false;
     if (!sessions.has(s.rocco.id)) return;
     if (res.canceled || res.selection === undefined) {
-      // Se cerro sin elegir (o lo cerro el juego): vuelve a aparecer en un ratito.
-      s.waitUntil = now() + 40;
+      // Se cerro sin elegir: unos segundos para mirar la mesa y vuelve a aparecer.
+      s.waitUntil = now() + 100;
       return;
     }
     if (res.selection === legal.length) {

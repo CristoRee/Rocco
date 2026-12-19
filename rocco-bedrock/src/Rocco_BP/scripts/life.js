@@ -7,7 +7,7 @@ import {
 } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, chance, randInt, choice, dist2, safe, passable, standable } from "./util.js";
-import { busy, poseAnim, drinkMate, drinkCola, tickShare, wave, sleep, standUp } from "./activities.js";
+import { busy, poseAnim, drinkMate, drinkCola, tickShare, wave, sleep, standUp, clearTask } from "./activities.js";
 import { tickCooking } from "./cooking.js";
 import { showGear, restoreGrave, onFightEnded } from "./combat.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
@@ -225,10 +225,8 @@ function tickOne(rocco, t) {
   tickCooking(rocco);
   tickShare(rocco);
   tickTruco(rocco);
-  if (r.task && r.taskUntil <= t) {
-    r.task = null;
-    r.taskData = null;
-  }
+  if (r.task && r.taskUntil <= t) clearTask(rocco);
+  tickRegen(rocco, t);
   if (r.inFight && t - (r.lastHitAt ?? 0) > 120) onFightEnded(rocco);
 
   if (t % 20 === 0) {
@@ -239,6 +237,24 @@ function tickOne(rocco, t) {
   // Sin otra cosa que mostrar: sentado, dormido, pensando o caminar/quieto (lo elige el cliente).
   // Las tareas (cebar mate, bailar...) y las escenas manejan sus propias animaciones.
   if (!animBusy(rocco) && !r.scene && !r.task) hold(rocco, poseAnim(rocco));
+}
+
+// ---------------------------------------------------------------- curarse
+
+const REGEN_EVERY = 30; // medio corazon cada 1,5 segundos, como en Java
+const REGEN_DELAY = 100; // despues de un golpe espera 5 segundos: no se cura en plena pelea
+
+/** Se cura solo: a la luz rapido (hace fotosintesis), a oscuras la mitad. */
+function tickRegen(rocco, t) {
+  const r = rt(rocco);
+  if (t < (r.nextHeal ?? 0)) return;
+  r.nextHeal = t + REGEN_EVERY;
+  const health = rocco.getComponent("minecraft:health");
+  if (!health || health.currentValue >= health.effectiveMax) return;
+  if (t - (r.lastHurtAt ?? -REGEN_DELAY) < REGEN_DELAY) return;
+  const light = safe("luz", () => rocco.dimension.getLightLevel(rocco.location)) ?? 15;
+  if (light < 9) r.nextHeal = t + REGEN_EVERY * 2;
+  safe("curarse", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + 1)));
 }
 
 // ---------------------------------------------------------------- el regalo al volver
@@ -273,28 +289,60 @@ export function rememberLeaving(player) {
   safe("hora", () => world.setDynamicProperty("rocco:left:" + player.id, Date.now()));
 }
 
-/** Al entrar: si estuviste afuera mas de una hora, Rocco te tiene algo. */
+const GIFT = "rocco:gift:";
+/** Los que ya entraron (jugador -> desde que tick) y cuya hora de ida ya se leyo. */
+const here = new Map();
+
+/**
+ * Apenas entra (no unos segundos despues: en el medio, tickPresence pisaba la hora y el regalo se
+ * perdia): si estuvo afuera mas de una hora, Rocco le debe algo. Queda anotado hasta que se lo da.
+ */
 export function onReturn(player) {
+  here.set(player.id, now());
   const left = world.getDynamicProperty("rocco:left:" + player.id);
   rememberLeaving(player);
   if (typeof left !== "number") return;
   const hours = (Date.now() - left) / 3600000;
   if (hours < 1) return;
-  system.runTimeout(() => {
+  const owed = world.getDynamicProperty(GIFT + player.id);
+  world.setDynamicProperty(GIFT + player.id, Math.max(hours, typeof owed === "number" ? owed : 0));
+}
+
+export function forgetPresence(playerId) {
+  here.delete(playerId);
+}
+
+/** Cada par de segundos: el regalo que debe, cuando esta con vos y libre (no en la tumba ni ocupado). */
+export function tickGifts() {
+  for (const player of world.getPlayers()) {
+    const since = here.get(player.id);
+    if (since === undefined || now() - since < 160) continue;
+    const hours = world.getDynamicProperty(GIFT + player.id);
+    if (typeof hours !== "number") continue;
     const rocco = roccoOf(player);
-    if (!rocco || state(rocco) !== "active" || !player.isValid) return;
-    const items = presentItems(Math.min(hours, 24 * 7));
-    const category = hours >= 24 * 7 ? "present_week" : hours >= 24 ? "present_day" : "present_hours";
-    say(rocco, line(category, { hours: Math.round(hours) }), "cheer");
-    const ticks = play(rocco, "give_seed");
-    // Lo muestra en la mano mientras te lo da (como en Java).
-    if (items.length) roccoHoldsFor(rocco, items[0].typeId, ticks);
-    for (const stack of items) giveToPlayer(player, stack);
-    sound(rocco, "rocco.gift_seed", 0.8);
-  }, 100);
+    if (!rocco || state(rocco) !== "active" || busy(rocco)) continue;
+    if (rocco.dimension.id !== player.dimension.id || dist2(rocco.location, player.location) > 12 * 12) continue;
+    world.setDynamicProperty(GIFT + player.id, undefined);
+    givePresent(rocco, player, hours);
+  }
+}
+
+function givePresent(rocco, player, hours) {
+  const items = presentItems(Math.min(hours, 24 * 7));
+  const category = hours >= 24 * 7 ? "present_week" : hours >= 24 ? "present_day" : "present_hours";
+  say(rocco, line(category, { hours: Math.round(hours) }), "cheer");
+  const ticks = play(rocco, "give_seed");
+  // Lo muestra en la mano mientras te lo da (como en Java).
+  if (items.length) roccoHoldsFor(rocco, items[0].typeId, ticks);
+  for (const stack of items) giveToPlayer(player, stack);
+  sound(rocco, "rocco.gift_seed", 0.8);
 }
 
 /** Cada minuto: la hora de "se fue" queda al dia aunque el juego se cierre de golpe. */
 export function tickPresence() {
-  for (const p of world.getPlayers()) rememberLeaving(p);
+  for (const p of world.getPlayers()) {
+    // Todavia no se leyo cuando se habia ido (acaba de entrar, o se recargaron los scripts).
+    if (here.has(p.id)) rememberLeaving(p);
+    else onReturn(p);
+  }
 }

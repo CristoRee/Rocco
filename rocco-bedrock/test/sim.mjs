@@ -126,6 +126,53 @@ world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
 await run(200);
 check("lo desenterras", rocco.getDynamicProperty("rocco:state") === "active");
 
+// ---------- una orden interrumpe el rato libre
+{
+  const { drinkMate, stopAll } = await import("./activities.js");
+  const { doVerb, hear } = await import("./chat.js");
+  const { rt } = await import("./rocco.js");
+  stopAll(rocco);
+  check("toma un mate solo", drinkMate(rocco) && rocco.getProperty("rocco:mate"));
+  doVerb(rocco, p, "sentarse", "");
+  check("sentate interrumpe el mate", rt(rocco).pose === "sit" && !rocco.getProperty("rocco:mate"));
+  await hear(rocco, p, "parate");
+  check("parate lo levanta", rt(rocco).pose === "stand");
+  drinkMate(rocco);
+  await run(200);
+  doVerb(rocco, p, "bailar", "");
+  await run(400);
+  drinkMate(rocco);
+  await run(160);
+  check("el reloj del mate anterior no corta el nuevo", rt(rocco).task === "mate");
+  stopAll(rocco);
+  await run(60);
+}
+
+// ---------- el mundo se cerro a mitad de algo: no queda clavado en esa animacion
+{
+  const { forget } = await import("./rocco.js");
+  const { ANIMS } = await import("./gen/anims.js");
+  forget(rocco.id);
+  rocco.setProperty("rocco:anim", ANIMS.truco_idle.id);
+  rocco.setProperty("rocco:mate", true);
+  await run(40);
+  check("al volver no queda en la pose del truco", rocco.getProperty("rocco:anim") === 0 && !rocco.getProperty("rocco:mate"));
+}
+
+// ---------- se cura solo, pero no en plena pelea
+{
+  const h = rocco.getComponent("minecraft:health");
+  h.setCurrentValue(20);
+  const { onRoccoHurt } = await import("./combat.js");
+  onRoccoHurt(rocco, 0, {});
+  await run(80);
+  check("recien golpeado no se cura", h.currentValue === 20);
+  await run(340);
+  check("despues se cura solo", h.currentValue >= 26 && h.currentValue <= 32);
+  await run(1200);
+  check("hasta el maximo", h.currentValue === 40);
+}
+
 // ---------- equipo
 inv(p).setItem(0, new ItemStack("minecraft:iron_chestplate"));
 world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
@@ -183,13 +230,40 @@ await run(20 * 60 * 15);
 check("en 15 minutos libre dijo algo", log.messages.length > msgs);
 
 // ---------- regalo al volver
-world.setDynamicProperty("rocco:left:" + p.id, Date.now() - 30 * 3600 * 1000);
-// Se cuentan las unidades, no los casilleros: el regalo puede apilarse sobre algo que ya tenias.
 const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount, 0);
-const items = units();
-world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
-await run(200);
-check("regalo al volver despues de 30 horas", units() > items);
+{
+  const { tickPresence } = await import("./life.js");
+  const { stopAll } = await import("./activities.js");
+  const { rt } = await import("./rocco.js");
+  const away = (hours) => {
+    world.beforeEvents.playerLeave.fire({ player: p });
+    world.setDynamicProperty("rocco:left:" + p.id, Date.now() - hours * 3600 * 1000);
+  };
+  const gifted = async (ticks) => {
+    const before = units();
+    for (let i = 0; i < ticks && units() === before; i += 20) await run(20);
+    return units() > before;
+  };
+  stopAll(rocco);
+  await run(80);
+  away(30);
+  await run(2);
+  world.setDynamicProperty("rocco:left:" + p.id, Date.now() - 30 * 3600 * 1000);
+  // El minuto que anota la hora cae justo al entrar: no tiene que borrar lo que faltaste.
+  tickPresence();
+  world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
+  tickPresence();
+  check("regalo al volver despues de 30 horas", await gifted(1200));
+  check("uno solo", !(await gifted(400)));
+  rt(rocco).scene = { kind: "prueba" };
+  away(5);
+  await run(2);
+  world.setDynamicProperty("rocco:left:" + p.id, Date.now() - 5 * 3600 * 1000);
+  world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
+  check("ocupado no te lo da", !(await gifted(400)));
+  rt(rocco).scene = null;
+  check("y cuando se desocupa, si", await gifted(1200));
+}
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));
 origWarn("\nErrores de ejecucion: " + errors.length);

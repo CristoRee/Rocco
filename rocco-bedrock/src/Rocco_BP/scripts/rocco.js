@@ -19,7 +19,9 @@ export function rt(rocco) {
     r = {
       animName: null,
       animUntil: 0,
-      baseAnim: null,
+      // undefined: todavia no se sabe que animacion quedo puesta (si el mundo se cerro en plena partida
+      // de truco o bailando, la propiedad sigue en esa y hold() la tiene que cambiar).
+      baseAnim: undefined,
       faceUntil: 0,
       talkUntil: 0,
       thinkUntil: 0,

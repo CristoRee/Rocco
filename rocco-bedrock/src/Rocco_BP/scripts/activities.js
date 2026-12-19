@@ -28,7 +28,12 @@ export function setTask(rocco, task, ticks) {
   const r = rt(rocco);
   r.task = task;
   r.taskUntil = now() + ticks;
+  r.taskId = (r.taskId ?? 0) + 1;
+  return r.taskId;
 }
+
+/** Si sigue siendo esa misma tarea (y no otra igual que empezo despues). */
+const stillDoing = (rocco, id) => rocco.isValid && !!rt(rocco).task && rt(rocco).taskId === id;
 
 export function clearTask(rocco) {
   const r = rt(rocco);
@@ -36,6 +41,7 @@ export function clearTask(rocco) {
     r.holding = false;
     roccoHolds(rocco, undefined);
   }
+  if (r.task === "mate") safe("mate", () => rocco.setProperty("rocco:mate", false));
   r.task = null;
   r.taskUntil = 0;
   r.taskData = null;
@@ -46,7 +52,7 @@ export function clearTask(rocco) {
 export function drinkMate(rocco) {
   if (busy(rocco)) return false;
   const ticks = play(rocco, "mate");
-  setTask(rocco, "mate", ticks);
+  const id = setTask(rocco, "mate", ticks);
   safe("mate", () => rocco.setProperty("rocco:mate", true));
   timed(rocco, "mate", [
     [35, "rocco.leaves", 0.6], [64, "rocco.mate_pour", 0.9], [353, "rocco.mate_pour", 0.9],
@@ -57,9 +63,7 @@ export function drinkMate(rocco) {
     [450, "rocco.mate_sigh", 0.8], [524, "rocco.mate_sigh", 0.8],
   ]);
   system.runTimeout(() => {
-    if (!rocco.isValid) return;
-    safe("mate", () => rocco.setProperty("rocco:mate", false));
-    if (rt(rocco).task === "mate") clearTask(rocco);
+    if (stillDoing(rocco, id)) clearTask(rocco);
   }, ticks);
   return true;
 }
@@ -208,11 +212,11 @@ export function colaReady(rocco) {
 export function drinkCola(rocco) {
   if (busy(rocco)) return false;
   const ticks = play(rocco, "cola_drink");
-  setTask(rocco, "cola", ticks);
+  const id = setTask(rocco, "cola", ticks);
   rt(rocco).lastCola = now();
   timed(rocco, "cola_drink", [[10, "rocco.cola_open", 0.8], [30, "rocco.cola_drink_1", 0.8], [70, "rocco.cola_ahh_1", 0.8]]);
   system.runTimeout(() => {
-    if (rocco.isValid && rt(rocco).task === "cola") clearTask(rocco);
+    if (stillDoing(rocco, id)) clearTask(rocco);
   }, ticks);
   return true;
 }
@@ -228,7 +232,7 @@ export function giveCola(rocco, player) {
     return;
   }
   const ticks = play(rocco, "give_cola");
-  setTask(rocco, "give", ticks);
+  const id = setTask(rocco, "give", ticks);
   holdWhile(rocco, SHOWN_COLA);
   rt(rocco).lastColaGift = now();
   say(rocco, line("cola_give"), "cheer");
@@ -236,7 +240,7 @@ export function giveCola(rocco, player) {
     if (!rocco.isValid) return;
     giveToPlayer(player, new ItemStack("rocco:roco_cola", 1));
     sound(rocco, "rocco.cola_clink", 0.8);
-    if (rt(rocco).task === "give") clearTask(rocco);
+    if (stillDoing(rocco, id)) clearTask(rocco);
   }, Math.max(1, Math.round(ticks * 0.6)));
 }
 
@@ -245,10 +249,10 @@ export function giveCola(rocco, player) {
 function oneShot(rocco, anim, task, face) {
   if (busy(rocco)) return false;
   const ticks = play(rocco, anim);
-  setTask(rocco, task, ticks);
+  const id = setTask(rocco, task, ticks);
   if (face) setFace(rocco, face, ticks);
   system.runTimeout(() => {
-    if (rocco.isValid && rt(rocco).task === task) clearTask(rocco);
+    if (stillDoing(rocco, id)) clearTask(rocco);
   }, ticks);
   return true;
 }
@@ -259,11 +263,11 @@ export function dance(rocco) {
   play(rocco, anim);
   const ticks = 20 * 12;
   rt(rocco).animUntil = now() + ticks;
-  setTask(rocco, "dance", ticks);
+  const id = setTask(rocco, "dance", ticks);
   setFace(rocco, "hum", ticks);
   sound(rocco, "rocco.hum", 0.7);
   system.runTimeout(() => {
-    if (rocco.isValid && rt(rocco).task === "dance") {
+    if (stillDoing(rocco, id)) {
       clearTask(rocco);
       cutAnim(rocco);
     }
@@ -333,6 +337,33 @@ export function poseAnim(rocco) {
   if (r.pose === "sleep") return "sleep";
   if (r.thinkUntil > now()) return "think";
   return null;
+}
+
+/**
+ * Una orden tuya interrumpe lo que estuviera haciendo por su cuenta (un mate solo, un baile), como en
+ * Java. En una escena larga (asado, tortas, truco) no: avisa y devuelve false.
+ */
+export function makeRoom(rocco) {
+  const r = rt(rocco);
+  if (r.scene) {
+    say(rocco, line("cook_already"), "bored");
+    return false;
+  }
+  if (r.task) {
+    if (r.task === "share") endShare(rocco, null);
+    clearTask(rocco);
+    cutAnim(rocco);
+  }
+  return true;
+}
+
+/** Un gesto corto (mostrar la mochila o el equipo nuevo) sin romper una escena ni la ronda de mate. */
+export function showOff(rocco, anim) {
+  const r = rt(rocco);
+  if (r.scene || r.task === "share" || r.pose !== "stand") return false;
+  makeRoom(rocco);
+  play(rocco, anim);
+  return true;
 }
 
 /** Rocco deja lo que estaba haciendo (sin tocar las escenas largas, que cierran solas). */

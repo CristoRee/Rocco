@@ -7,7 +7,7 @@ import { rt, say, setFace, owner, play, data, setData, writeMemory, state, displ
 import { reply, line } from "./offline.js";
 import { now, normalize, safe, dist2 } from "./util.js";
 import {
-  stopAll, drinkMate, shareMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy,
+  stopAll, drinkMate, shareMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy, makeRoom,
 } from "./activities.js";
 import { startAsado, startTortas, stopCooking } from "./cooking.js";
 import { inviteTruco } from "./truco/session.js";
@@ -179,16 +179,18 @@ export function doVerb(rocco, player, verb, arg) {
       shareMate(rocco, player);
       return;
     case "bailar":
-      dance(rocco);
-      return;
     case "aplaudir":
-      clap(rocco);
+    case "saludar":
+      if (!makeRoom(rocco)) return;
+      if (rt(rocco).pose !== "stand") standUp(rocco);
+      if (verb === "bailar") dance(rocco);
+      else if (verb === "aplaudir") clap(rocco);
+      else wave(rocco);
       return;
     case "festejar":
+      if (!makeRoom(rocco)) return;
+      if (rt(rocco).pose !== "stand") standUp(rocco);
       if (!celebrate(rocco)) say(rocco, line("celebrate_cant"), "bored");
-      return;
-    case "saludar":
-      wave(rocco);
       return;
     case "asado":
       startAsado(rocco, player);
@@ -200,9 +202,12 @@ export function doVerb(rocco, player, verb, arg) {
       inviteTruco(rocco, player);
       return;
     case "sentarse":
+      if (!makeRoom(rocco)) return;
+      if (rt(rocco).pose === "sleep") standUp(rocco);
       sit(rocco);
       return;
     case "dormir":
+      if (!makeRoom(rocco)) return;
       sleep(rocco);
       return;
     case "levantarse":
