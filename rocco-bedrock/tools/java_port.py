@@ -70,3 +70,33 @@ def write_offline(java_src, bp):
             f.write("  %s: new RegExp(%s, %s),\n" % (name, json.dumps(p["source"], ensure_ascii=False), json.dumps(p["flags"])))
         f.write("};\n")
     return len(lines), len(patterns)
+
+
+GROUPS = {"PLANKS": "tablas", "LOGS": "troncos", "SAPLINGS": "arbolitos", "WOOL": "lana", "COALS": "carbones"}
+# Lo que en Bedrock se llama distinto.
+RENAMED = {"minecraft:white_bed": "minecraft:bed", "minecraft:oak_door": "minecraft:wooden_door",
+           "minecraft:oak_trapdoor": "minecraft:trapdoor"}
+
+
+def write_names(java_src, bp):
+    """Como llama la gente a las cosas y a los bichos (work/Names.java), para entender los pedidos."""
+    text = open(os.path.join(java_src, "work", "Names.java"), encoding="utf-8").read()
+    words, groups, entities = {}, {}, {}
+    for m in re.finditer(r'^\s*word\(("[^;]*?")\);', text, re.M | re.S):
+        item, *names = re.findall(STRING, m.group(1))
+        for name in names:
+            words[name] = RENAMED.get(item, item)
+    for m in re.finditer(r'^\s*group\(ItemTags\.(\w+),([^;]*?)\);', text, re.M | re.S):
+        for name in re.findall(STRING, m.group(2)):
+            groups[name] = GROUPS[m.group(1)]
+    for m in re.finditer(r'^\s*entity\(("[^;]*?")\);', text, re.M | re.S):
+        kind, *names = re.findall(STRING, m.group(1))
+        for name in names:
+            entities[name] = kind
+    if len(words) < 150 or len(groups) < 15 or len(entities) < 60:
+        raise SystemExit("no pude leer Names.java (%d, %d, %d)" % (len(words), len(groups), len(entities)))
+    with open(os.path.join(bp, "scripts", "gen", "names.js"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("// Generado por tools/java_port.py desde work/Names.java: no editar a mano.\n")
+        for const, value in (("WORDS", words), ("GROUPS", groups), ("ENTITIES", entities)):
+            f.write("export const %s = %s;\n" % (const, json.dumps(value, ensure_ascii=False, indent=1)))
+    return len(words)

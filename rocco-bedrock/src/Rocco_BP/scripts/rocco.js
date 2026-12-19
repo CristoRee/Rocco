@@ -109,7 +109,8 @@ export function roccoOf(player) {
 }
 
 export function displayName(rocco) {
-  return rocco.nameTag && rocco.nameTag.length ? rocco.nameTag : "Rocco";
+  // El cartel de arriba lleva tambien los corazones (mood.js): el nombre va aparte.
+  return data(rocco, "name", "Rocco");
 }
 
 // ---------------------------------------------------------------- animaciones
@@ -185,7 +186,10 @@ export function setFace(rocco, face, ticks = 0) {
   safe("cara", () => rocco.setProperty("rocco:face", faceIndex(face)));
   const r = rt(rocco);
   if (ticks > 0) r.faceUntil = now() + ticks;
-  else setData(rocco, "face", face);
+  else {
+    r.faceUntil = 0;
+    setData(rocco, "face", face);
+  }
 }
 
 export function calmFace(rocco) {
@@ -198,12 +202,20 @@ export function talkFor(rocco, ticks) {
   safe("boca", () => rocco.setProperty("rocco:talk", true));
 }
 
-/** Rocco dice algo: le llega al dueño y a los que estan cerca, como en el chat de Java. */
-export function say(rocco, text, face) {
+/**
+ * Rocco dice algo: le llega al dueño y a los que estan cerca, como en el chat de Java. 'parts': la misma
+ * frase en pedazos, si adentro lleva nombres de cosas que el juego traduce (errand.js tell).
+ * @param {any} rocco
+ * @param {string} text
+ * @param {string} [face]
+ * @param {any[]} [parts]
+ */
+export function say(rocco, text, face, parts) {
   if (!text) return;
   const r = rt(rocco);
   r.lastSaid = now();
-  const line = "<" + displayName(rocco) + "> " + text;
+  const who = "<" + displayName(rocco) + "> ";
+  const line = parts ? { rawtext: [{ text: who }, ...parts] } : who + text;
   const near = new Set();
   for (const p of world.getPlayers()) {
     if (p.dimension.id === rocco.dimension.id && dist2(p.location, rocco.location) < 48 * 48) near.add(p);
@@ -228,6 +240,20 @@ export function sound(rocco, id, volume = 1, pitch = 1) {
 export function particle(rocco, id, offset = { x: 0, y: 1, z: 0 }) {
   const l = rocco.location;
   safe("particula", () => rocco.dimension.spawnParticle(id, { x: l.x + offset.x, y: l.y + offset.y, z: l.z + offset.z }));
+}
+
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+
+/** Como sendParticles de Java: varias repartidas al azar alrededor del punto. */
+export function burst(dimension, id, at, count, spread) {
+  for (let i = 0; i < count; i++) {
+    safe("particula", () => dimension.spawnParticle(id, { x: at.x + gauss() * spread[0], y: at.y + gauss() * spread[1], z: at.z + gauss() * spread[2] }));
+  }
+}
+
+/** El puff de magia con el que aparece y desaparece. */
+export function magicPuff(dimension, at) {
+  burst(dimension, "rocco:magic_burst_one", { x: at.x, y: at.y + 0.6, z: at.z }, 6, [0.25, 0.2, 0.25]);
 }
 
 /** Cada tick: la boca deja de moverse y la cara vuelve sola. */

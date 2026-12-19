@@ -33,11 +33,6 @@ def _rotate(p, axis, degrees):
 def render(model, texture, size=64, oversample=4):
     gui = model.get("display", {}).get("gui", {})
     rot = gui.get("rotation", [0, 0, 0])
-    n = size * oversample
-    color = [[None] * n for _ in range(n)]
-    depth = [[-1e9] * n for _ in range(n)]
-    tex = texture.convert("RGBA")
-    px = tex.load()
 
     def project(p, spin):
         if spin:
@@ -55,7 +50,17 @@ def render(model, texture, size=64, oversample=4):
             u1, v1, u2, v2 = face["uv"]
             pts = [project(p, el.get("rotation")) for p in _corners(name, el["from"], el["to"])]
             quads.append((pts, (u1, v1, u2, v2), SHADE[name]))
+    return raster(quads, texture, size, oversample)
 
+
+def raster(quads, texture, size, oversample=4, cull=True):
+    """Dibuja caras (4 esquinas ya giradas, recuadro de textura en 16avos, sombra) centradas en un
+    cuadrado con un pixel de aire. La que tiene mas z queda adelante."""
+    n = size * oversample
+    color = [[None] * n for _ in range(n)]
+    depth = [[-1e9] * n for _ in range(n)]
+    tex = texture.convert("RGBA")
+    px = tex.load()
     # Encuadre: el modelo entero centrado, con un pixel de aire.
     xs = [p[0] for q in quads for p in q[0]]
     ys = [p[1] for q in quads for p in q[0]]
@@ -66,7 +71,7 @@ def render(model, texture, size=64, oversample=4):
         (x0, y0, z0), (xv, yv, zv), _, (xu, yu, zu) = pts
         ax, ay, bx, by = xu - x0, yu - y0, xv - x0, yv - y0
         det = ax * by - ay * bx
-        if det >= -1e-9:  # de espaldas o de canto
+        if (cull and det >= -1e-9) or abs(det) < 1e-9:  # de espaldas o de canto
             continue
         sx = [n / 2 + (p[0] - cx) * scale for p in pts]
         sy = [n / 2 - (p[1] - cy) * scale for p in pts]

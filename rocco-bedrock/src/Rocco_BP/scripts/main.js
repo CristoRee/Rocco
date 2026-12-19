@@ -2,16 +2,20 @@
 import {
   world, system, Player, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
 } from "@minecraft/server";
-import { isRocco, roccoOf, rt, state, ownerId, play, say, setFace, sound, forget } from "./rocco.js";
+import { isRocco, displayName, roccoOf, rt, state, ownerId, play, say, setFace, sound, forget } from "./rocco.js";
 import { line } from "./offline.js";
 import { safe, now } from "./util.js";
 import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
-import { openMenu, giveHeld, equipBackpack } from "./menu.js";
+import { openMenu, equipBackpack } from "./menu.js";
 import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
-import { onRoccoHit, onRoccoHurt, onDied, rise, gearSlot, equipFrom } from "./combat.js";
-import { eatFood, playerDrankMate, busy, stopAll } from "./activities.js";
-import { trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
-import { heldItem, setHeldItem, isFood } from "./items.js";
+import { onRoccoHit, onRoccoHurt, onDied, rise } from "./combat.js";
+import { eatFood, busy, stopAll } from "./activities.js";
+import { openLid } from "./lid.js";
+import { drankCola } from "./burp.js";
+import { touchShare, sippedMate } from "./share.js";
+import { touchCooking } from "./cooking.js";
+import { trucoOf, trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
+import { heldItem, setHeldItem, isFood, MATES, sipMate } from "./items.js";
 
 // ---------------------------------------------------------------- comandos
 
@@ -121,15 +125,32 @@ world.beforeEvents.playerLeave.subscribe((event) => {
 // (su componente minecraft:interact). El de script no siempre se dispara (con los jugadores
 // simulados del servidor nunca), asi que el de la entidad hace de respaldo: busca al jugador que
 // lo esta mirando de cerca. Se atiende una sola vez por toque.
+const SIPS = ["rocco.player_sip1", "rocco.player_sip2", "rocco.player_sip3"];
 const lastTouch = new Map();
 
-world.afterEvents.playerInteractWithEntity.subscribe((event) => {
-  const rocco = event.target;
-  const player = event.player;
+// Antes de que pase nada: si corresponde abrir el cofre (parado, libre y sin agacharse) se deja seguir
+// y el juego abre su pantalla de cofre; si no, se corta y se hace lo que toque (menu, comida, mate...).
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+  const { target: rocco, player, itemStack } = event;
   if (!isRocco(rocco)) return;
+  // Con una etiqueta en la mano le pone el nombre el juego.
+  if (itemStack?.typeId === "minecraft:name_tag") return;
+  const again = now() - (lastTouch.get(rocco.id) ?? -100) < 4;
   lastTouch.set(rocco.id, now());
-  system.run(() => safe("tocar", () => interact(rocco, player)));
+  if (opensChest(rocco, player, itemStack)) {
+    if (!again) system.run(() => safe("tapa", () => openLid(rocco, player)));
+    return;
+  }
+  event.cancel = true;
+  if (!again) system.run(() => safe("tocar", () => interact(rocco, player)));
 });
+
+function opensChest(rocco, player, held) {
+  if (state(rocco) !== "active" || player.isSneaking) return false;
+  if (ownerId(rocco) && ownerId(rocco) !== player.id) return false;
+  if (held && (held.typeId.startsWith("rocco:mochila_") || (!MATES.includes(held.typeId) && isFood(held)))) return false;
+  return !busy(rocco) || rt(rocco).lid?.step === "open";
+}
 
 function toucher(rocco) {
   let best;
@@ -175,28 +196,27 @@ function interact(rocco, player) {
     return;
   }
   if (ownerId(rocco) && ownerId(rocco) !== player.id) {
-    player.sendMessage({ rawtext: [{ text: "<" + (rocco.nameTag || "Rocco") + "> " + line("menu_not_yours") }] });
+    player.sendMessage({ rawtext: [{ text: "<" + displayName(rocco) + "> " + line("menu_not_yours") }] });
     return;
   }
   const held = heldItem(player);
   if (held && !player.isSneaking) {
     if (held.typeId.startsWith("rocco:mochila_")) {
-      equipBackpack(rocco, player, held);
-      return;
-    }
-    if (gearSlot(held.typeId) && held.typeId !== "rocco:botella_rota") {
       setHeldItem(player, undefined);
-      equipFrom(rocco, player, held);
-      say(rocco, line("armor_equip"), "smug");
+      equipBackpack(rocco, player, held);
       return;
     }
     // Comida: deja lo liviano que estuviera haciendo (bailar, un mate solo, una cola) y come.
     // En una escena larga o mientras te ceba mate, no: ahi se abre el menu.
-    if (held.typeId !== "rocco:mate" && isFood(held) && canStopForFood(rocco)) {
+    if (!MATES.includes(held.typeId) && isFood(held) && canStopForFood(rocco)) {
       if (busy(rocco)) stopAll(rocco);
       feed(rocco, player, held);
       return;
     }
+  }
+  if (!player.isSneaking) {
+    // Con el mate en el medio, agarra el que te ofrece o se lo devolves; cocinando, te pasa lo que hay.
+    if (touchShare(rocco, player) || touchCooking(rocco, player) || trucoOf(rocco)) return;
   }
   openMenu(rocco, player);
 }
@@ -229,7 +249,8 @@ function feed(rocco, player, held) {
 
 world.afterEvents.entityHitEntity.subscribe((event) => {
   const attacker = event.damagingEntity;
-  if (!isRocco(attacker)) return;
+  // Caminando a un trabajo "persigue" un marcador invisible (walk.js): eso no es una pelea.
+  if (!isRocco(attacker) || event.hitEntity?.typeId.startsWith("rocco:meta_")) return;
   const r = rt(attacker);
   r.lastHitAt = now();
   safe("golpe", () => onRoccoHit(attacker, event.hitEntity));
@@ -274,12 +295,18 @@ world.afterEvents.itemCompleteUse.subscribe((event) => {
   const player = event.source;
   const id = event.itemStack?.typeId;
   if (!player || !id) return;
-  if (id === "rocco:mate") {
+  if (MATES.includes(id)) {
+    const stack = event.itemStack;
     system.run(() => {
+      const sips = sipMate(player, stack);
+      if (!sips) return;
+      safe("sorbo", () => player.dimension.playSound(SIPS[sips - 1], player.location, { volume: 0.6 }));
+      if (sips < 3) return;
+      // El ultimo sorbo te deja con pilas por un ratito.
+      safe("mate", () => player.addEffect("haste", 200, { amplifier: 0, showParticles: false }));
       if (trucoMateDrunk(player)) return;
       const rocco = roccoOf(player);
-      if (rocco) playerDrankMate(player, rocco);
-      safe("mate", () => player.addEffect("haste", 200, { amplifier: 0, showParticles: false }));
+      if (rocco) sippedMate(rocco, player, sips);
     });
     return;
   }
@@ -289,15 +316,7 @@ world.afterEvents.itemCompleteUse.subscribe((event) => {
         player.addEffect("speed", 20 * 30, { amplifier: 0 });
         player.addEffect("haste", 20 * 30, { amplifier: 0 });
       });
-      safe("sonido", () => player.dimension.playSound("rocco.cola_refresh", player.location));
-      const rocco = roccoOf(player);
-      if (rocco && state(rocco) === "active" && !busy(rocco) && Math.random() < 0.5) {
-        system.runTimeout(() => {
-          if (!rocco.isValid) return;
-          play(rocco, "react_burp");
-          say(rocco, line("cola_after"), "smug");
-        }, 30);
-      }
+      drankCola(player);
     });
   }
 });

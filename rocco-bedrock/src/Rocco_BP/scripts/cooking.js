@@ -2,11 +2,13 @@
 // olla, que viven adentro del modelo, y va pidiendo cada paso de la escena. Lo que hace lo saca
 // de su inventario o, si no tiene, del tuyo.
 import { ItemStack } from "@minecraft/server";
-import { rt, play, say, setFace, owner, sound, data } from "./rocco.js";
+import { rt, play, say, setFace, owner, sound, data, cutAnim } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, dist2, safe } from "./util.js";
 import { inventoryOf, countItem, takeItem, giveToPlayer } from "./items.js";
-import { comeNear } from "./activities.js";
+import { comeNear, makeRoom, standUp } from "./activities.js";
+import { hostileNear } from "./mood.js";
+import { keep } from "./bag.js";
 
 const ASADO_GRAB_TICK = 12;
 const ASADO_DONE_TICK = 89;
@@ -78,12 +80,24 @@ function go(rocco, scene, anim) {
   updateBits(rocco, scene);
 }
 
+/** Ya esta cocinando (eso u otra cosa), o no es lugar ni momento. */
+function cannotCook(rocco, kind) {
+  const scene = cooking(rocco);
+  if (scene) say(rocco, line(scene.kind === kind ? "cook_already" : "cook_other"), "smug");
+  else if (rt(rocco).scene || rocco.isInWater || !rocco.isOnGround) say(rocco, line("cook_not_here"), "think");
+  else if (hostileNear(rocco)) say(rocco, line("cook_danger"), "scared");
+  else return false;
+  return true;
+}
+
+function clearTable(rocco) {
+  makeRoom(rocco);
+  if (rt(rocco).pose !== "stand") standUp(rocco);
+}
+
 export function startAsado(rocco, player) {
   const r = rt(rocco);
-  if (r.scene) {
-    say(rocco, line("cook_already"), "smug");
-    return;
-  }
+  if (cannotCook(rocco, "asado")) return;
   if (count(rocco, COALS) <= 0) {
     say(rocco, line("asado_no_coal"), "think");
     return;
@@ -92,6 +106,7 @@ export function startAsado(rocco, player) {
     say(rocco, line("asado_no_meat"), "sad");
     return;
   }
+  clearTable(rocco);
   comeNear(rocco, player);
   const scene = { kind: "asado", cook: player ? player.id : null, grilling: 0, following: 0, ready: [], coalLeft: 0, alternate: false, wrapUp: false, made: 0 };
   r.scene = scene;
@@ -102,14 +117,12 @@ export function startAsado(rocco, player) {
 
 export function startTortas(rocco, player) {
   const r = rt(rocco);
-  if (r.scene) {
-    say(rocco, line("cook_already"), "smug");
-    return;
-  }
+  if (cannotCook(rocco, "tortas")) return;
   if (count(rocco, ["minecraft:wheat"]) <= 0) {
     say(rocco, line("tortas_no_wheat"), "think");
     return;
   }
+  clearTable(rocco);
   comeNear(rocco, player);
   const scene = { kind: "tortas", cook: player ? player.id : null, dough: 0, bowl: 0, alternate: false, wrapUp: false, made: 0 };
   r.scene = scene;
@@ -128,6 +141,49 @@ export function stopCooking(rocco) {
   const scene = cooking(rocco);
   if (!scene) return false;
   scene.wrapUp = true;
+  // Con una carne en la pinza la termina; si no, cierra ya (como en Java).
+  const holding = scene.kind === "asado" && scene.step.startsWith("asado_cycle") && now() - scene.stepStart >= ASADO_GRAB_TICK;
+  if (!holding && !scene.step.endsWith("_end")) {
+    scene.grilling = scene.following = scene.dough = 0;
+    go(rocco, scene, scene.kind + "_end");
+  }
+  return true;
+}
+
+/** Un golpe o un susto: deja todo en el acto. */
+export function dropCooking(rocco) {
+  const scene = cooking(rocco);
+  if (!scene) return false;
+  finish(rocco, scene);
+  setData(rocco, "mate_out", false);
+  cutAnim(rocco);
+  return true;
+}
+
+/** Clic derecho mientras cocina: te pasa una pieza de las que ya estan listas. */
+export function touchCooking(rocco, player) {
+  const scene = cooking(rocco);
+  if (!scene) return false;
+  const asado = scene.kind === "asado";
+  let id;
+  if (asado && scene.ready.length) id = RAW.find((x) => x.meat === scene.ready.pop())?.cooked;
+  if (!asado && scene.bowl > 0) {
+    scene.bowl--;
+    id = "rocco:torta_frita";
+  }
+  updateBits(rocco, scene);
+  if (!id) {
+    if (now() - (scene.waitSaid ?? -999) > 200) {
+      scene.waitSaid = now();
+      say(rocco, line(asado ? "asado_wait" : "tortas_wait"), "smug");
+    }
+    return true;
+  }
+  // Si ya la sacaste de su cofre, solo se va del costado.
+  if (takeItem(inventoryOf(rocco), id, 1) > 0) {
+    giveToPlayer(player, new ItemStack(id, 1));
+    sound(rocco, asado ? "rocco.asado_plate" : "rocco.torta_bowl", 0.7);
+  }
   return true;
 }
 
@@ -137,18 +193,11 @@ function finish(rocco, scene) {
   r.animUntil = 0;
   safe("huesos", () => rocco.setProperty("rocco:bits", 0));
   safe("libre", () => rocco.triggerEvent("rocco:free"));
-  // Lo que cocino te lo da (o queda a sus pies si no estas).
-  const o = owner(rocco);
-  for (const [id, amount] of Object.entries(scene.cookedItems || {})) {
-    const stack = new ItemStack(id, amount);
-    if (o) giveToPlayer(o, stack);
-    else safe("soltar", () => rocco.dimension.spawnItem(stack, rocco.location));
-  }
 }
 
-function addCooked(scene, id) {
-  scene.cookedItems = scene.cookedItems || {};
-  scene.cookedItems[id] = (scene.cookedItems[id] || 0) + 1;
+/** Lo cocinado va a su cofre (se lo sacas con clic mientras cocina, o abriendole la tapa). */
+function addCooked(rocco, id) {
+  keep(rocco, new ItemStack(id, 1));
 }
 
 function nextAsado(rocco, scene) {
@@ -180,7 +229,7 @@ function grilled(rocco, scene) {
   scene.coalLeft--;
   scene.ready.push(raw.meat);
   if (scene.ready.length > 4) scene.ready.shift();
-  addCooked(scene, raw.cooked);
+  addCooked(rocco, raw.cooked);
   scene.made++;
   sound(rocco, "rocco.asado_plate", 0.7);
   updateBits(rocco, scene);
@@ -226,7 +275,7 @@ export function tickCooking(rocco) {
     }
     if (cycle && t === TORTAS_DONE_TICK) {
       if (take(rocco, ["minecraft:wheat"])) {
-        addCooked(scene, "rocco:torta_frita");
+        addCooked(rocco, "rocco:torta_frita");
         scene.made++;
         scene.bowl = Math.min(4, scene.bowl + 1);
       }

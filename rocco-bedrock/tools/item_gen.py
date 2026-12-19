@@ -8,6 +8,9 @@ import shutil
 # item de Bedrock -> (modelo de Java, textura de Java)
 ITEMS = {
     "mate": ("mate", "mate"),
+    "mate_sorbo_1": ("mate_sipped_1", "mate"),
+    "mate_sorbo_2": ("mate_sipped_2", "mate"),
+    "mate_vacio": ("mate_empty", "mate"),
     "roco_cola": ("roco_cola", "roco_cola_atlas"),
     "roco_cola_half": ("roco_cola_half", "roco_cola_atlas"),
     "roco_cola_empty": ("roco_cola_empty", "roco_cola_atlas"),
@@ -28,7 +31,7 @@ THIRD_PERSON = {"position": [1, 22, 0], "rotation": [0, 0, 0]}
 
 # Los que se toman: en primera persona van hacia la boca y se balancean, como en Java (Bedrock mueve
 # solo a los items comunes, no a los que tienen modelo propio). Se suma a la pose de primera persona.
-DRINKS = ("mate", "roco_cola", "roco_cola_half")
+DRINKS = ("mate", "mate_sorbo_1", "mate_sorbo_2", "roco_cola", "roco_cola_half")
 DRINKING = {"loop": True, "bones": {"hand": {
     "position": [10, "5 + math.abs(math.cos(q.life_time * 900)) * 0.8", -17], "rotation": [-14, 0, 0]}}}
 

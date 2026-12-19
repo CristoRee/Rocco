@@ -266,8 +266,6 @@ def client_entity(anim_names, particles, sounds, index):
     fx = {}
     for key in particles:
         fx[key] = "rocco:" + key
-    for short_key, real in rocco_data.VANILLA_PARTICLES.values():
-        fx[short_key] = real
     renders = ["controller.render.rocco.body"]
     for slot in ARMOR_BONES:
         renders.append({"controller.render.rocco.armor_" + slot: "q.property('rocco:armor_%s') > 0" % slot})
@@ -420,6 +418,18 @@ def furniture(write_json, rp):
             "part_visibility": [{"silla": "!q.property('rocco:for_rocco')"}, {"silla_rocco": "q.property('rocco:for_rocco')"}],
         },
     }
+    # Los marcadores que persigue Rocco para ir a un lugar: existen pero no se dibujan.
+    write_json(os.path.join(rp, "models", "entity", "rocco_meta.geo.json"), {
+        "format_version": "1.12.0", "minecraft:geometry": [{
+            "description": {"identifier": "geometry.rocco.meta", "texture_width": 16, "texture_height": 16},
+            "bones": [{"name": "root", "pivot": [0, 0, 0]}]}]})
+    for n in range(4):
+        write_json(os.path.join(rp, "entity", "meta_%d.entity.json" % n), {
+            "format_version": "1.10.0", "minecraft:client_entity": {"description": {
+                "identifier": "rocco:meta_%d" % n, "materials": {"default": "entity_alphatest"},
+                "textures": {"default": "textures/entity/rocco/truco_silla"},
+                "geometry": {"default": "geometry.rocco.meta"},
+                "render_controllers": ["controller.render.default"]}}}, pretty=True)
     controllers.update(card_client(write_json, rp))
     write_json(os.path.join(rp, "render_controllers", "rocco_furniture.render_controllers.json"), {
         "format_version": "1.10.0", "render_controllers": controllers}, pretty=True)
@@ -442,9 +452,17 @@ HELD_ANIMS = ("food_eat", "potion_drink", "give_", "truco_call_flor")
 
 def held_item_animation(index):
     scale = "(%s) ? %s : 0" % (playing(index, HELD_ANIMS), HELD_ITEM["scale"])
-    return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {
-        "loop": True, "bones": {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"],
-                                               "scale": scale}}}}}
+    bones = {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"], "scale": scale}}
+    bones.update(upright_bones())
+    return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {"loop": True, "bones": bones}}}
+
+
+def upright_bones():
+    """Los huesos de donde salen las particulas, sin el giro de sus padres ni el del cuerpo: asi lo que sale
+    de ahi usa los ejes del mundo, como en Java. El 180 es porque Bedrock da vuelta X e Y de lo que sale de
+    un localizador (comprobado en el juego con tres particulas de colores, una por eje)."""
+    return {"up_" + name: {"relative_to": {"rotation": "entity"}, "rotation": [0, "180 + q.body_y_rotation", 180]}
+            for name in rocco_data.LOCATORS}
 
 
 def write_all(rp, anim_names, particles, sounds, write_json, bp=None):

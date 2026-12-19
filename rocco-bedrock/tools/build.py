@@ -31,6 +31,7 @@ BP = os.path.join(OUT, "Rocco_BP")
 
 sys.path.insert(0, HERE)
 import rocco_data  # noqa: E402  (listas compartidas: caras, animaciones, propiedades)
+import particle_gen  # noqa: E402
 
 
 def read_json(path):
@@ -64,9 +65,11 @@ def build_geometry():
     geo = read_json(os.path.join(ASSETS, "geo", "entity", "rocco.geo.json"))
     model = geo["minecraft:geometry"][0]
     names = {b["name"] for b in model["bones"]}
-    for bone in model["bones"]:
-        if bone["name"] in rocco_data.LOCATORS:
-            bone.setdefault("locators", {})[bone["name"]] = list(bone["pivot"])
+    # Cada punto cuelga de un hueso propio que se queda siempre derecho (client_gen.upright_bones):
+    # Bedrock gira lo que sale de un localizador con su hueso, y en Java las particulas van derecho al mundo.
+    for bone in [b for b in model["bones"] if b["name"] in rocco_data.LOCATORS]:
+        model["bones"].append({"name": "up_" + bone["name"], "parent": bone["name"], "pivot": list(bone["pivot"]),
+                               "locators": {bone["name"]: list(bone["pivot"])}})
     # Lo que Rocco tiene en la mano (la comida que come, lo que regala) lo dibuja Bedrock en el hueso
     # "rightItem". Va adentro de "held", que es el que mueven y achican las animaciones (en Java se
     # dibuja ahi mismo). "rocco_item" lo acomoda: derecho, de frente y del tamaño de su patita.
@@ -131,6 +134,9 @@ def as_list(value):
     return value if isinstance(value, list) else [value]
 
 
+FRONT_SCRIPT = "v.front_x = -math.sin(q.body_y_rotation); v.front_z = math.cos(q.body_y_rotation);"
+
+
 def build_animations(bones):
     data = read_json(os.path.join(ASSETS, "animations", "entity", "model.animation.json"))
     faces = {face: i for i, face in enumerate(rocco_data.FACES)}
@@ -161,7 +167,8 @@ def build_animations(bones):
             for fx in as_list(value):
                 key = rocco_data.particle_key(fx["effect"])
                 used_particles.add(fx["effect"])
-                entry = {"effect": key}
+                # La particula necesita saber para donde mira Rocco (las runas van hacia adelante, el viento hacia atras).
+                entry = {"effect": key, "pre_effect_script": FRONT_SCRIPT}
                 if fx.get("locator"):
                     entry["locator"] = fx["locator"]
                 fixed.append(entry)
@@ -222,8 +229,10 @@ def build_textures():
     # El mate de Java es un modelo 3D y mate.png es su textura, no un icono: se dibuja el modelo
     # con el mismo giro que tiene en la barra de Java.
     import model_icon
-    model_icon.render(read_json(os.path.join(ASSETS, "models", "item", "mate.json")),
-                      Image.open(os.path.join(items, "mate.png"))).save(os.path.join(tex, "items", "rocco", "mate.png"))
+    for icon, model in (("mate", "mate"), ("mate_sorbo_1", "mate_sipped_1"), ("mate_sorbo_2", "mate_sipped_2"),
+                        ("mate_vacio", "mate_empty")):
+        model_icon.render(read_json(os.path.join(ASSETS, "models", "item", model + ".json")),
+                          Image.open(os.path.join(items, "mate.png"))).save(os.path.join(tex, "items", "rocco", icon + ".png"))
     # La semillita hace de huevo de Rocco.
     shutil.copyfile(os.path.join(items, "semillita.png"), os.path.join(tex, "items", "rocco", "rocco_spawn_egg.png"))
     # Cartas del truco sueltas: los formularios muestran una imagen por boton.
@@ -306,8 +315,6 @@ def parse_looks():
             "gravity": float(parts[4]), "by_age": parts[5] == "true", "fade": float(parts[6]),
             "bright": parts[7] == "true", "spin": float(parts[8]), "sway": float(parts[9]), "drag": float(parts[10]),
         }
-    # Las que no usan Look (tienen su propia clase en Java): valores parecidos a mano.
-    looks.update(rocco_data.CUSTOM_LOOKS)
     return looks
 
 
@@ -332,107 +339,21 @@ def strip_texture(name, frames):
     return w, h, len(images)
 
 
-def mol(x):
-    return round(x, 4)
-
-
-def particle_json(name, look, emit):
-    frames = frames_of(name)
-    if not frames:
-        raise SystemExit("la particula %s no tiene imagenes" % name)
-    w, h, n = strip_texture(name, frames)
-    life_min = look["min"] / 20.0
-    life_max = look["max"] / 20.0
-    size = look["size"]
-    grow = look["grow"]
-    # En Java la velocidad se multiplica por drag cada tick y la gravedad es g*0,04 por tick.
-    drag = 0.0 if look["drag"] <= 0 else -math.log(look["drag"]) * 20.0
-    if look["drag"] <= 0:
-        drag = 40.0
-    accel = -look["gravity"] * 0.04 * 400.0
-    fade = look["fade"]
-    t = "(v.particle_age / v.particle_lifetime)"
-    size_expr = "%s * (1 + %s * %s)" % (mol(size), mol(grow - 1.0), t)
-    alpha = "math.clamp(1 - (%s - %s) / %s, 0, 1)" % (t, mol(fade), mol(max(1.0 - fade, 0.01)))
-    if look["by_age"] and n > 1:
-        uv = {"texture_width": w * n, "texture_height": h,
-              "flipbook": {"base_UV": [0, 0], "size_UV": [w, h], "step_UV": [w, 0],
-                           "max_frame": n, "stretch_to_lifetime": True, "loop": False}}
-    else:
-        uv = {"texture_width": w * n, "texture_height": h,
-              "uv": ["math.floor(v.particle_random_2 * %d) * %d" % (n, w), 0], "uv_size": [w, h]}
-    count = emit["count"]
-    vel = emit["vel"]
-    spread = emit["vel_spread"]
-    pos = emit["pos_spread"]
-    components = {
-        "minecraft:emitter_rate_instant": {"num_particles": count if isinstance(count, (int, float)) else count},
-        "minecraft:emitter_lifetime_once": {"active_time": 0},
-        "minecraft:emitter_shape_box": {
-            "offset": [0, 0, 0],
-            "half_dimensions": [mol(pos[0]), mol(pos[1]), mol(pos[2])],
-            "direction": [
-                "%s + (math.random(-1, 1) * %s)" % (mol(vel[0] * 20), mol(spread[0] * 20)),
-                "%s + (math.random(0, 1) * %s)" % (mol(vel[1] * 20), mol(spread[1] * 20)) if emit.get("up_only")
-                else "%s + (math.random(-1, 1) * %s)" % (mol(vel[1] * 20), mol(spread[1] * 20)),
-                "%s + (math.random(-1, 1) * %s)" % (mol(vel[2] * 20), mol(spread[2] * 20)),
-            ],
-        },
-        "minecraft:particle_initial_speed": 1.0,
-        "minecraft:particle_lifetime_expression": {
-            "max_lifetime": "%s + v.particle_random_1 * %s" % (mol(life_min), mol(life_max - life_min))},
-        "minecraft:particle_motion_dynamic": {
-            "linear_acceleration": [0, mol(accel), 0],
-            "linear_drag_coefficient": mol(drag),
-        },
-        "minecraft:particle_appearance_billboard": {
-            "size": [size_expr, size_expr],
-            "facing_camera_mode": "rotate_xyz",
-            "uv": uv,
-        },
-        "minecraft:particle_appearance_tinting": {"color": [1, 1, 1, alpha]},
-    }
-    if look["spin"]:
-        components["minecraft:particle_initial_spin"] = {
-            "rotation": "v.particle_random_3 * 360",
-            "rotation_rate": mol(look["spin"] * 20 * 57.3)}
-    if not look["bright"]:
-        components["minecraft:particle_appearance_lighting"] = {}
-    return {
-        "format_version": "1.10.0",
-        "particle_effect": {
-            "description": {
-                "identifier": "rocco:" + name,
-                "basic_render_parameters": {"material": "particles_blend",
-                                            "texture": "textures/particle/rocco/" + name},
-            },
-            "components": components,
-        },
-    }
-
-
 def build_particles(used):
+    """Las que usan las animaciones y las que lanza el script, con la fisica de Java (particle_gen.py)."""
     looks = parse_looks()
-    made = []
-    for effect in sorted(used):
-        if not effect.startswith("rocco:"):
-            continue
-        name = effect.split(":", 1)[1]
-        look = looks.get(name)
-        if look is None:
-            raise SystemExit("no se como se ve la particula " + name)
-        emit = rocco_data.EMIT.get(name, rocco_data.DEFAULT_EMIT)
-        write_json(os.path.join(RP, "particles", "rocco", name + ".json"), particle_json(name, look, emit), pretty=True)
-        made.append(name)
-    # Las que el script lanza a mano (no salen de una animacion).
-    for name in rocco_data.SCRIPT_PARTICLES:
-        if name in made:
-            continue
-        look = looks[name]
-        emit = rocco_data.EMIT.get(name, rocco_data.DEFAULT_EMIT)
-        write_json(os.path.join(RP, "particles", "rocco", name + ".json"), particle_json(name, look, emit), pretty=True)
-        made.append(name)
-    return made
+    names = {e.split(":", 1)[1] for e in used if e.startswith("rocco:")} | set(rocco_data.SCRIPT_PARTICLES)
+    for name in sorted(names):
+        base = particle_gen.SINGLES.get(name, (name,))[0]
+        look = particle_gen.OWN.get(base) or (particle_gen.from_look(looks[base]) if base in looks else None)
+        frames = frames_of(base)
+        if look is None or not frames or name not in particle_gen.EMIT:
+            raise SystemExit("no se como se ve o como sale la particula " + name)
+        made = particle_gen.particle_json(name, look, particle_gen.EMIT[name], strip_texture(name, frames))
+        write_json(os.path.join(RP, "particles", "rocco", name + ".json"), made, pretty=True)
+    for name in particle_gen.VANILLA:
+        write_json(os.path.join(RP, "particles", "rocco", name + ".json"), particle_gen.vanilla_json(name), pretty=True)
+    return sorted(names) + list(particle_gen.VANILLA)
 
 
 # ---------------------------------------------------------------- cliente: entidad y controladores
@@ -493,7 +414,8 @@ def run_simulation():
         write_json(os.path.join(folder, "package.json"), {"name": "@minecraft/" + module, "type": "module", "main": "index.js"})
         shutil.copyfile(os.path.join(test, fake), os.path.join(folder, "index.js"))
     write_json(os.path.join(work, "package.json"), {"type": "module"})
-    shutil.copyfile(os.path.join(test, "sim.mjs"), os.path.join(work, "sim.mjs"))
+    for name in ("sim.mjs", "chores.mjs"):
+        shutil.copyfile(os.path.join(test, name), os.path.join(work, name))
     result = subprocess.run(["node", "sim.mjs"], cwd=work)
     shutil.rmtree(work, ignore_errors=True)
     if result.returncode != 0:
@@ -519,8 +441,14 @@ def main():
     import item_gen
     item_gen.write_all(ASSETS, RP, read_json, write_json)
     clean_geometry()
+    import portrait
+    import ui_gen
+    ui_gen.write_all(RP, write_json)
+    portrait.write_all(read_json(os.path.join(RP, "models", "entity", "rocco.geo.json")),
+                       os.path.join(RP, "textures", "entity", "rocco", "rocco.png"), os.path.join(RP, "textures", "ui", "rocco"))
     import java_port
     print("frases y patrones de OfflineRocco:", java_port.write_offline(JAVA_SRC, BP))
+    print("nombres de cosas de Names:", java_port.write_names(JAVA_SRC, BP))
     ia = os.path.join(OUT, "Rocco_IA_BP")
     if os.path.isdir(ia):
         import prompt_gen

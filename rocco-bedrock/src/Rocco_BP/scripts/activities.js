@@ -2,10 +2,13 @@
 // bailar, aplaudir, festejar, saludar, sentarse y dormir. Los tiempos y los sonidos son los de
 // RoccoEntity y MateShare de Java.
 import { system, ItemStack } from "@minecraft/server";
-import { rt, play, say, setFace, sound, owner, particle, cutAnim, setData, data } from "./rocco.js";
+import { rt, play, say, setFace, sound, owner, particle, magicPuff, cutAnim, setData, data } from "./rocco.js";
 import { line } from "./offline.js";
+import { closeLid } from "./lid.js";
+import { stopShare } from "./share.js";
+import { dropCooking } from "./cooking.js";
 import { now, chance, dist2, safe } from "./util.js";
-import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate, roccoHolds, SHOWN_COLA } from "./items.js";
+import { giveToPlayer, countItem, roccoHolds, SHOWN_COLA } from "./items.js";
 
 /** Sonidos en ticks de la animacion: si la animacion cambio en el medio, no suenan. */
 function timed(rocco, anim, cues) {
@@ -21,7 +24,7 @@ function timed(rocco, anim, cues) {
 
 export function busy(rocco) {
   const r = rt(rocco);
-  return !!r.task || !!r.scene || r.pose !== "stand";
+  return !!r.task || !!r.scene || !!r.lid || !!r.errand || r.pose !== "stand";
 }
 
 export function setTask(rocco, task, ticks) {
@@ -78,126 +81,9 @@ export function comeNear(rocco, player) {
   const v = player.getViewDirection();
   const len = Math.hypot(v.x, v.z) || 1;
   const at = { x: player.location.x + (v.x / len) * 1.5, y: player.location.y, z: player.location.z + (v.z / len) * 1.5 };
-  particle(rocco, "rocco:magic_burst", { x: 0, y: 0.6, z: 0 });
+  magicPuff(rocco.dimension, rocco.location);
   safe("acercarse", () => rocco.teleport(at, { dimension: player.dimension, facingLocation: player.location }));
-  particle(rocco, "rocco:magic_burst", { x: 0, y: 0.6, z: 0 });
-}
-
-const SHARE_ROUNDS = 4;
-const WAIT_TICKS = 20 * 30;
-
-export function shareMate(rocco, player) {
-  const r = rt(rocco);
-  if (r.task === "share") {
-    say(rocco, line("mate_share_ack"), "happy");
-    return;
-  }
-  if (busy(rocco)) {
-    // Ocupado (no en el agua ni volando): "tierra firme" no tenia sentido.
-    say(rocco, line("cook_already"), "bored");
-    return;
-  }
-  // Si estaba lejos (se habia quedado en otro lado), viene al lado tuyo antes de cebar.
-  comeNear(rocco, player);
-  r.task = "share";
-  r.taskUntil = Number.MAX_SAFE_INTEGER;
-  r.taskData = { player: player.id, round: 0, step: "start", stepUntil: now() + play(rocco, "mate_share_start") };
-  safe("mate", () => rocco.setProperty("rocco:mate", true));
-  rocco.triggerEvent("rocco:busy");
-  say(rocco, line("mate_share_ack"), "happy");
-  sound(rocco, "rocco.leaves", 0.6);
-}
-
-function shareStep(rocco, step, anim) {
-  const d = rt(rocco).taskData;
-  d.step = step;
-  d.stepUntil = now() + play(rocco, anim);
-}
-
-function endShare(rocco, category) {
-  const d = rt(rocco).taskData;
-  const player = d ? owner(rocco) : undefined;
-  if (player) takeLentMate(inventoryOf(player));
-  if (category) say(rocco, line(category), "happy");
-  play(rocco, "mate_put_away");
-  system.runTimeout(() => {
-    if (!rocco.isValid) return;
-    safe("mate", () => rocco.setProperty("rocco:mate", false));
-    safe("libre", () => rocco.triggerEvent("rocco:free"));
-  }, 82);
-  clearTask(rocco);
-}
-
-/** El jugador termino de tomar el mate que le paso Rocco. */
-export function playerDrankMate(player, rocco) {
-  const r = rt(rocco);
-  if (r.task !== "share" || !r.taskData || r.taskData.player !== player.id) return false;
-  takeLentMate(inventoryOf(player));
-  sound(rocco, "rocco.mate_slurp", 0.6);
-  r.taskData.drank = true;
-  return true;
-}
-
-export function tickShare(rocco) {
-  const r = rt(rocco);
-  if (r.task !== "share" || !r.taskData) return;
-  const d = r.taskData;
-  const player = owner(rocco);
-  if (!player || player.dimension.id !== rocco.dimension.id || dist2(player.location, rocco.location) > 10 * 10) {
-    endShare(rocco, "mate_share_alone");
-    return;
-  }
-  const t = now();
-  if (d.step === "wait") {
-    if (d.drank) {
-      d.drank = false;
-      d.round++;
-      shareStep(rocco, "take", "mate_take");
-      say(rocco, line("mate_share_thanks"), "happy");
-      return;
-    }
-    if (t > d.waitUntil) {
-      endShare(rocco, "mate_share_alone");
-    }
-    return;
-  }
-  if (t < d.stepUntil) return;
-  switch (d.step) {
-    case "start":
-    case "take":
-      if (d.round >= SHARE_ROUNDS) {
-        endShare(rocco, "mate_share_empty");
-        return;
-      }
-      // Antes de cebar, a veces se toma uno el (como en Java).
-      if (d.round > 0 && chance(0.35)) {
-        shareStep(rocco, "sip", "mate_sip");
-        timed(rocco, "mate_sip", [[40, "rocco.mate_sip", 0.85], [120, "rocco.mate_slurp", 0.9], [160, "rocco.mate_sigh", 0.8]]);
-        return;
-      }
-      shareStep(rocco, "refill", "mate_refill");
-      timed(rocco, "mate_refill", [[20, "rocco.mate_pour", 0.9]]);
-      return;
-    case "sip":
-      shareStep(rocco, "refill", "mate_refill");
-      timed(rocco, "mate_refill", [[20, "rocco.mate_pour", 0.9]]);
-      return;
-    case "refill":
-      shareStep(rocco, "give", "mate_give");
-      return;
-    case "give": {
-      const left = safe("dar mate", () => inventoryOf(player)?.addItem(lentMate()));
-      if (left) {
-        endShare(rocco, "mate_share_no_room");
-        return;
-      }
-      say(rocco, line("mate_share_offer"), "happy");
-      d.step = "wait";
-      d.waitUntil = t + WAIT_TICKS;
-      play(rocco, "mate_wait");
-      return;
-    }
-  }
+  magicPuff(rocco.dimension, rocco.location);
 }
 
 // ---------------------------------------------------------------- Roco Cola
@@ -341,16 +227,25 @@ export function poseAnim(rocco) {
 
 /**
  * Una orden tuya interrumpe lo que estuviera haciendo por su cuenta (un mate solo, un baile), como en
- * Java. En una escena larga (asado, tortas, truco) no: avisa y devuelve false.
+ * Java. Jugando al truco no: avisa y devuelve false.
  */
 export function makeRoom(rocco) {
   const r = rt(rocco);
-  if (r.scene) {
+  if (!interrupt(rocco)) {
     say(rocco, line("cook_already"), "bored");
     return false;
   }
+  if (r.lid) closeLid(rocco, true);
+  if (r.errand) r.errand.cancel("order");
+  return true;
+}
+
+/** Una orden nueva corta el mate, el asado, el baile... (interruptActivity de Java). Jugando al truco, no: false. */
+export function interrupt(rocco) {
+  const r = rt(rocco);
+  if (r.scene && !dropCooking(rocco)) return false;
   if (r.task) {
-    if (r.task === "share") endShare(rocco, null);
+    if (r.task === "share") stopShare(rocco, true);
     clearTask(rocco);
     cutAnim(rocco);
   }
@@ -367,9 +262,11 @@ export function showOff(rocco, anim) {
 }
 
 /** Rocco deja lo que estaba haciendo (sin tocar las escenas largas, que cierran solas). */
-export function stopAll(rocco) {
+export function stopAll(rocco, { keepErrand = false } = {}) {
   const r = rt(rocco);
-  if (r.task === "share") endShare(rocco, null);
+  if (r.lid) closeLid(rocco, true);
+  if (r.task === "share") stopShare(rocco, true);
+  if (r.errand && !keepErrand) r.errand.cancel("stop");
   clearTask(rocco);
   cutAnim(rocco);
   standUp(rocco);

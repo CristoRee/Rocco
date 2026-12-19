@@ -3,14 +3,19 @@
 // Con el paquete "Rocco IA" (solo en un servidor dedicado, ver LEEME) la respuesta la arma la IA;
 // si no esta, o tarda mas de lo que corresponde, contesta con sus frases propias, como en Java.
 import { system, world } from "@minecraft/server";
-import { rt, say, setFace, owner, play, data, setData, writeMemory, state, displayName, roccoOf } from "./rocco.js";
+import { rt, say, setFace, owner, play, data, setData, writeMemory, state, displayName, roccoOf, ownerId, magicPuff } from "./rocco.js";
+import { addTrust } from "./mood.js";
 import { reply, line } from "./offline.js";
 import { now, normalize, safe, dist2 } from "./util.js";
 import {
-  stopAll, drinkMate, shareMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy, makeRoom,
+  stopAll, drinkMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy, makeRoom, interrupt,
 } from "./activities.js";
+import { shareMate } from "./share.js";
 import { startAsado, startTortas, stopCooking } from "./cooking.js";
 import { inviteTruco } from "./truco/session.js";
+import { doWork } from "./work.js";
+import { removeBackpack } from "./menu.js";
+import { unequipAll, gear } from "./combat.js";
 import { P } from "./gen/offline.js";
 
 // ---------------------------------------------------------------- el puente con la IA
@@ -122,6 +127,7 @@ export async function hear(rocco, player, message, echo = true) {
     setData(rocco, "chatty_until", Date.now() + 30 * 60 * 1000);
     setData(rocco, "quiet_until", 0);
   }
+  if (ownerId(rocco) === player.id) addTrust(rocco, 2);
   const offline = reply(rocco, text);
   // Las ordenes se hacen siempre igual (rapido y sin gastar IA), como el atajo de Java.
   if (offline.verb) {
@@ -148,25 +154,44 @@ export async function hear(rocco, player, message, echo = true) {
 
 // ---------------------------------------------------------------- las ordenes
 
+/** Estas no cortan lo que esta haciendo: cocinando, "para" termina tranquilo y pedir lo mismo no lo reinicia. */
+function keepsGoing(rocco, verb) {
+  const r = rt(rocco);
+  if (verb === "cofre") return true;
+  if (verb === "mate") return r.task === "mate";
+  if (verb === "cebar_mate") return r.task === "share";
+  return !!r.scene && ["parar", "parar_cocina", "asado", "tortas_fritas"].includes(verb);
+}
+
 export function doVerb(rocco, player, verb, arg) {
+  if (!keepsGoing(rocco, verb)) interrupt(rocco);
   switch (verb) {
     case "seguir":
       if (rt(rocco).pose !== "stand") standUp(rocco);
       setData(rocco, "follow", true);
+      rt(rocco).errand?.cancel("order");
       safe("seguir", () => rocco.triggerEvent("rocco:follow"));
       return;
     case "esperar":
+    case "quedarse":
       setData(rocco, "follow", false);
+      rt(rocco).errand?.cancel("order");
       safe("quedarse", () => rocco.triggerEvent("rocco:stay"));
       return;
+    case "cofre":
+      // Un complemento no puede abrir un cofre por su cuenta: se abre al tocarlo.
+      safe("aviso", () => player.onScreenDisplay.setActionBar({ translate: "rocco.menu.chest_hint" }));
+      return;
     case "parar":
-      stopCooking(rocco);
+      if (stopCooking(rocco)) return;
       stopAll(rocco);
       return;
     case "parar_cocina":
       if (!stopCooking(rocco)) say(rocco, line("cook_not_cooking"), "bored");
       return;
     case "teletransportarse":
+    case "venir":
+    case "aparecer":
       teleportToOwner(rocco);
       return;
     case "dar_cola":
@@ -199,6 +224,7 @@ export function doVerb(rocco, player, verb, arg) {
       startTortas(rocco, player);
       return;
     case "jugar_truco":
+    case "truco":
       inviteTruco(rocco, player);
       return;
     case "sentarse":
@@ -213,8 +239,17 @@ export function doVerb(rocco, player, verb, arg) {
     case "levantarse":
       standUp(rocco);
       return;
-    default:
+    case "quitar_mochila":
+      removeBackpack(rocco, player);
       return;
+    case "desequipar": {
+      const worn = Object.keys(gear(rocco)).length > 0;
+      unequipAll(rocco, player);
+      say(rocco, line(worn ? "unequip_done" : "unequip_nothing"), worn ? "happy" : "bored");
+      return;
+    }
+    default:
+      doWork(rocco, player, verb, arg);
   }
 }
 
@@ -222,13 +257,13 @@ export function teleportToOwner(rocco) {
   const o = owner(rocco);
   if (!o) return;
   if (busy(rocco)) stopAll(rocco);
-  safe("puff", () => rocco.dimension.spawnParticle("rocco:magic_burst", { x: rocco.location.x, y: rocco.location.y + 0.6, z: rocco.location.z }));
+  magicPuff(rocco.dimension, rocco.location);
   const dir = o.getViewDirection();
   const at = { x: o.location.x - dir.x * 1.5, y: o.location.y, z: o.location.z - dir.z * 1.5 };
   safe("teletransporte", () => rocco.teleport(at, { dimension: o.dimension }));
   system.runTimeout(() => {
     if (!rocco.isValid) return;
-    safe("puff", () => rocco.dimension.spawnParticle("rocco:magic_burst", { x: rocco.location.x, y: rocco.location.y + 0.6, z: rocco.location.z }));
+    magicPuff(rocco.dimension, rocco.location);
     say(rocco, line("teleport_arrived"), "smug");
     play(rocco, "wave");
   }, 2);

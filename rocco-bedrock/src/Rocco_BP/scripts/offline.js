@@ -3,12 +3,14 @@
 import { world } from "@minecraft/server";
 import { LINES, P } from "./gen/offline.js";
 import { normalize } from "./util.js";
+import { workOrder } from "./work.js";
 
 const lastLine = new Map();
 
 const BEDROCK_HELP =
-  "Te sigo, te defiendo, tomo mate y te cebo, hago asado y tortas fritas, juego al truco, bailo y te guardo cosas. " +
-  "Tocame para abrir mi menu. Para charlar, desde el menu (Hablar) o con /rocco:decir.";
+  "Te sigo, te defiendo y trabajo: cosecho, planto, talo, pico, crafteo, cocino, ordeno cofres, crio animales, pesco y te cuido la casa. " +
+  "Tambien tomo mate, hago asado y tortas fritas, juego al truco y bailo. " +
+  "Tocame para abrir mi cofre; agachado, mi menu. Para pedirme cosas, el menu (Hablar) o /rocco:decir.";
 
 /** Una frase de la categoria, sin repetir la ultima. {clave} se reemplaza con values. */
 export function line(category, values = {}) {
@@ -49,15 +51,18 @@ function order(rocco, text) {
   if (P.CALL && P.CALL.test(text)) return act("teleport_ack", "smug", "teletransportarse");
   if (P.COLA_GIVE.test(text)) return act("cola_give", "cheer", "dar_cola");
   if (SHARE_MATE.test(text)) return act("mate_share_ack", "happy", "cebar_mate");
+  if (P.WHERE_STORED.test(text)) return act("", "smug", "donde_guardo");
   if (MATE.test(text)) return act("mate_ack", "happy", "mate");
   if (DANCE.test(text)) return act("dance_ack", "happy", "bailar");
   if (CLAP.test(text)) return act("clap_ack", "cheer", "aplaudir");
   if (CELEBRATE.test(text)) return act("celebrate_ack", "cheer", "festejar");
   if (WAVE.test(text)) return act("", "happy", "saludar");
-  if (P.TORTAS.test(text)) return act("", "happy", "tortas_fritas");
-  if (P.ASADO.test(text)) return act("", "happy", "asado");
-  if (P.TRUCO.test(text)) return act("", "cheer", "jugar_truco");
+  const work = workOrder(rocco, text);
+  if (work) return work;
+  if (P.OPEN.test(text)) return act("open", "happy", "abrir");
   if (P.FOLLOW.test(text)) return act("follow", "happy", "seguir");
+  const eat = P.EAT.exec(text);
+  if (eat && !P.ABOUT_PLAYER.test(text) && !P.ASKS_OPINION.test(text)) return act("eat", "happy", "comer", eat[2].trim());
   if (P.WAKE.test(text)) return act("wake", "happy", "levantarse");
   if (P.SLEEP.test(text)) return act("sleep", "bored", "dormir");
   if (P.SIT.test(text)) return act("sit", "happy", "sentarse");
@@ -69,7 +74,7 @@ function order(rocco, text) {
 export function reply(rocco, message) {
   const text = normalize(message);
   const isPastQuestion = P.PAST_QUESTION && P.PAST_QUESTION.test(text);
-  const o = isPastQuestion ? null : order(rocco, text);
+  const o = isPastQuestion && !P.WHERE_STORED.test(text) ? null : order(rocco, text);
   if (o) return o;
 
   if (P.ROCCO_DEATH.test(text)) return say("death_info", "serious");

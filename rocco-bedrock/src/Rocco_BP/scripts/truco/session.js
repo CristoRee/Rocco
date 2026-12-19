@@ -5,7 +5,7 @@
 import { system, world, ItemStack, HudVisibility, HudElement } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { Game, RoccoAI, rules, T, LABELS, card } from "./game.js";
-import { rt, play, say, setFace, owner, displayName, sound, cutAnim } from "../rocco.js";
+import { rt, play, say, setFace, owner, displayName, sound, cutAnim, burst, magicPuff } from "../rocco.js";
 import { line } from "../offline.js";
 import { now, choice, chance, dist2, safe, passable, standable } from "../util.js";
 import { inventoryOf, takeItem, lentMate, takeLentMate, roccoHoldsFor } from "../items.js";
@@ -101,10 +101,6 @@ function clearAt(dim, at) {
 }
 
 
-function puff(dim, at) {
-  safe("puff", () => dim.spawnParticle("rocco:magic_burst", { x: at.x, y: at.y + 0.5, z: at.z }));
-}
-
 function start(rocco, player, opts) {
   if (!rocco.isValid || !player.isValid || sessions.has(rocco.id)) return;
   comeNear(rocco, player);
@@ -139,8 +135,8 @@ function start(rocco, player, opts) {
     chairR.setProperty("rocco:for_rocco", true);
     chairP.triggerEvent("rocco:for_player");
   });
-  puff(dim, center);
-  puff(dim, playerSeat);
+  magicPuff(dim, center);
+  magicPuff(dim, playerSeat);
 
   const s = {
     rocco, player, opts, table, chairs: [chairR, chairP], cards: [], yaw, f, center,
@@ -450,6 +446,9 @@ export function trucoMateDrunk(player) {
   for (const s of sessions.values()) {
     if (s.player.id === player.id && s.mateStage === "wait") {
       s.drank = true;
+      const h = player.getHeadLocation();
+      burst(player.dimension, "rocco:mate_steam_one", { x: h.x, y: h.y + 0.1, z: h.z }, 4, [0.1, 0.05, 0.1]);
+      safe("mate", () => player.addEffect("regeneration", 80, { amplifier: 0, showParticles: false }));
       return true;
     }
   }
@@ -532,7 +531,7 @@ export function end(s) {
   }
   for (const e of [s.table, ...s.chairs]) {
     if (e && e.isValid) {
-      puff(e.dimension, e.location);
+      magicPuff(e.dimension, e.location);
       safe("sacar", () => e.getComponent("minecraft:rideable")?.ejectRiders());
       safe("sacar", () => e.remove());
     }

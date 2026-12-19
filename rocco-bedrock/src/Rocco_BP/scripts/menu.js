@@ -1,133 +1,161 @@
-// El menu de Rocco (tocarlo): lo mismo que el menu de Java, con formularios de Bedrock.
+// El menu de Rocco (agachado + clic derecho), con las mismas secciones que RoccoMenuScreen de Java: con
+// vos, tareas y planes, a quien puede atacar y, arriba, como esta. El diseño lo pone el paquete de
+// recursos (tools/ui_gen.py) cuando el titulo trae una de estas marcas; cada boton va en un lugar fijo.
 import { ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
-import { rt, data, setData, json, setJson, say, displayName, ownerId, play, sound } from "./rocco.js";
+import { rt, data, setData, json, setJson, say, displayName, ownerId, play, calmFace, sound } from "./rocco.js";
 import { line } from "./offline.js";
-import { tr, safe } from "./util.js";
-import { hear, doVerb, aiAvailable, teleportToOwner } from "./chat.js";
-import { inventoryOf, listItems, heldItem, setHeldItem, giveToPlayer, addItem } from "./items.js";
-import { equipFrom, unequipAll, gearSlot, gear } from "./combat.js";
-import { busy, showOff } from "./activities.js";
+import { safe } from "./util.js";
+import { hear, doVerb, aiAvailable } from "./chat.js";
+import { inventoryOf, listItems, giveToPlayer } from "./items.js";
+import { equipFrom, takeOff, gearSlot, gear, applyTargets, targetsOf } from "./combat.js";
+import { showOff } from "./activities.js";
+import { bond } from "./mood.js";
+import { trucoOf } from "./truco/session.js";
+import { cooking } from "./cooking.js";
+import { PAGE, carried, capacity, pages, settle, showPage } from "./bag.js";
+import { savePlace } from "./work.js";
+import { FACES } from "./gen/anims.js";
 
-const CAPACITY = [27, 36, 45, 54, 54, 54, 54];
+const MENU = "§1§r§1";
+const GEAR = "§1§r§2";
 
-function title(rocco) {
-  return { rawtext: [{ text: displayName(rocco) }] };
+function portrait(rocco) {
+  const i = Number(rocco.getProperty("rocco:face")) || 0;
+  return "textures/ui/rocco/cara_" + (FACES[i] ?? calmFace(rocco));
 }
 
-function statusBody(rocco) {
+/** Que esta haciendo, en una frase (RoccoMenu.status de Java). */
+export function status(rocco) {
+  const r = rt(rocco);
+  if (r.pose === "sleep") return "rocco.status.sleeping";
+  if (r.task === "share") return "rocco.status.sharing";
+  if (trucoOf(rocco)) return "rocco.status.truco";
+  const scene = cooking(rocco);
+  if (scene) return scene.kind === "asado" ? "rocco.status.asado" : "rocco.status.tortas";
+  if (r.task === "mate") return "rocco.status.mate";
+  if (r.task === "dance") return "rocco.status.dancing";
+  if (r.errand) return "rocco.status." + r.errand.status;
+  if (r.pose === "sit") return "rocco.status.sitting";
+  return data(rocco, "follow", true) ? "rocco.status.following" : "rocco.status.waiting";
+}
+
+function headerText(rocco) {
   const health = rocco.getComponent("minecraft:health");
   const hp = health ? Math.ceil(health.currentValue) + "/" + Math.ceil(health.effectiveMax) : "?";
-  const follow = data(rocco, "follow", true);
-  const mode = data(rocco, "mode", "chill");
+  const b = bond(rocco);
+  const full = Math.round(b.progress * 12);
   return {
     rawtext: [
-      { text: "§a♥ " + hp + "§r\n" },
-      { translate: follow ? "rocco.menu.status.following" : "rocco.menu.status.staying" },
-      { text: "\n" },
-      { translate: "rocco.menu.status.mode" },
-      { text: " " },
-      { translate: "rocco.menu.mode." + mode },
-      { text: "\n" },
+      { text: "§l" + displayName(rocco) + "§r  §a♥ " + hp + "§r   §b" }, { translate: "rocco.menu.mode." + data(rocco, "mode", "chill") },
+      { text: "§r\n§a● §f" }, { translate: status(rocco) },
+      { text: "\n§6" }, { translate: "rocco.bond." + b.stage }, { text: " §e" + "|".repeat(full) + "§8" + "|".repeat(12 - full) + "§r  §7" },
       { translate: aiAvailable() ? "rocco.menu.status.ai_on" : "rocco.menu.status.ai_off" },
     ],
   };
 }
 
+export function notYours(rocco, player) {
+  if (!ownerId(rocco) || ownerId(rocco) === player.id) return false;
+  player.sendMessage("<" + displayName(rocco) + "> " + line("menu_not_yours"));
+  return true;
+}
+
 export function openMenu(rocco, player) {
-  if (ownerId(rocco) && ownerId(rocco) !== player.id) {
-    player.sendMessage({ rawtext: [{ text: "<" + displayName(rocco) + "> " + line("menu_not_yours") }] });
-    return;
-  }
+  if (notYours(rocco, player)) return;
   const r = rt(rocco);
   const follow = data(rocco, "follow", true);
-  const hunting = data(rocco, "hunt", true);
-  const items = [
-    ["talk", "rocco.menu.talk", "textures/items/book_writable"],
-    [follow ? "stay" : "follow", follow ? "rocco.menu.stay" : "rocco.menu.follow", "textures/items/lead"],
-    ["come", "rocco.menu.come", "textures/items/ender_pearl"],
+  const tending = r.errand?.kind === "home";
+  const quiet = Date.now() < data(rocco, "quiet_until", 0);
+  const targets = targetsOf(rocco);
+  const working = !tending && (!!r.errand || !!r.task || !!r.scene);
+  const I = "textures/items/";
+  const first = r.pose === "sleep" ? ["wake", "rocco.menu.wake", I + "bed_red"]
+    : r.pose === "sit" ? ["wake", "rocco.menu.stand", "textures/blocks/planks_oak"]
+      : follow ? ["stay", "rocco.menu.stay", I + "lead"] : ["follow", "rocco.menu.follow", I + "lead"];
+  const entries = [
+    first,
+    ["come", "rocco.menu.come", I + "ender_pearl"],
+    r.pose === "stand" ? ["sit", "rocco.menu.sit", I + "saddle"] : ["dance", "rocco.menu.dance", I + "record_cat"],
+    ["places", "rocco.menu.places", I + "compass_item"],
+    ["quiet", quiet ? "rocco.menu.chatty" : "rocco.menu.quiet", I + "villagebell"],
     ["inventory", "rocco.menu.inventory", "textures/blocks/chest_front"],
-    ["gear", "rocco.menu.gear", "textures/items/iron_chestplate"],
-    ["mate", "rocco.menu.mate", "textures/items/rocco/mate"],
+    ["gear", "rocco.menu.gear", I + "iron_chestplate"],
+    ["store", "rocco.menu.store", "textures/blocks/barrel_side"],
+    ["sort", "rocco.menu.sort", I + "hopper"],
+    tending ? ["follow", "rocco.menu.home_off", I + "wheat"] : ["home", "rocco.menu.home", I + "wheat"],
+    ["mate", "rocco.menu.mate", I + "rocco/mate"],
     ["truco", "rocco.menu.truco", "textures/entity/rocco/cartas/espada_1"],
-    ["asado", "rocco.menu.asado", "textures/items/rocco/asado_de_tira"],
-    ["tortas", "rocco.menu.tortas", "textures/items/rocco/torta_frita"],
-    ["cola", "rocco.menu.cola", "textures/items/rocco/roco_cola"],
-    ["dance", "rocco.menu.dance", "textures/items/record_cat"],
-    [r.pose === "stand" ? "sit" : "stand", r.pose === "stand" ? "rocco.menu.sit" : "rocco.menu.stand", "textures/items/saddle"],
-    ["hunt", hunting ? "rocco.menu.hunt_on" : "rocco.menu.hunt_off", "textures/items/iron_sword"],
-    ["quiet", "rocco.menu.quiet", "textures/items/name_tag"],
-    ["places", "rocco.menu.places", "textures/items/map_filled"],
-    ["personality", "rocco.menu.personality", "textures/items/rocco/flor_amistad"],
-    ["help", "rocco.menu.help", "textures/items/book_normal"],
+    ["asado", "rocco.menu.asado", I + "rocco/asado_de_tira"],
+    ["tortas", "rocco.menu.tortas", I + "rocco/torta_frita"],
+    ["cola", "rocco.menu.cola", I + "rocco/roco_cola"],
+    ["target1", "rocco.menu.hostiles", I + "iron_sword", targets & 1],
+    ["target2", "rocco.menu.peacefuls", I + "beef_raw", targets & 2],
+    ["target4", "rocco.menu.players", I + "name_tag", targets & 4],
+    ["talk", "rocco.menu.talk", I + "book_writable"],
+    ["personality", "rocco.menu.personality", I + "rocco/flor_amistad"],
+    ["help", "rocco.menu.help", I + "book_normal"],
+    ["close", "rocco.menu.close", undefined],
+    ["cancel", working ? "rocco.menu.cancel" : "", undefined],
   ];
-  const form = new ActionFormData().title(title(rocco)).body(statusBody(rocco));
-  for (const [, key, icon] of items) form.button({ translate: key }, icon);
+  const form = new ActionFormData().title(MENU + displayName(rocco)).body(headerText(rocco));
+  for (const [, key, icon, on] of entries) {
+    const label = key === "" ? "" : on === undefined ? { translate: key }
+      : { rawtext: [{ text: on ? "§a✔ " : "§7✘ " }, { translate: key }] };
+    form.button(label, icon);
+  }
+  form.button("", portrait(rocco));
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === undefined || !rocco.isValid) return;
-    choose(rocco, player, items[res.selection][0]);
+    if (res.canceled || res.selection === undefined || !rocco.isValid || !entries[res.selection]) return;
+    choose(rocco, player, entries[res.selection][0]);
   }).catch((e) => console.warn("[Rocco] menu: " + e));
 }
 
 function choose(rocco, player, id) {
+  if (id.startsWith("target")) {
+    applyTargets(rocco, targetsOf(rocco) ^ Number(id.slice(6)));
+    return openMenu(rocco, player);
+  }
+  const order = (verb, ack, face = "happy", arg = "") => {
+    if (ack) say(rocco, line(ack), face);
+    doVerb(rocco, player, verb, arg);
+  };
   switch (id) {
-    case "talk":
-      return talkForm(rocco, player);
-    case "stay":
-      say(rocco, line("wait"), "bored");
-      return doVerb(rocco, player, "esperar");
-    case "follow":
-      say(rocco, line("follow"), "happy");
-      return doVerb(rocco, player, "seguir");
-    case "come":
-      return teleportToOwner(rocco);
-    case "inventory":
-      return inventoryForm(rocco, player);
-    case "gear":
-      return gearForm(rocco, player);
-    case "mate":
-      return doVerb(rocco, player, "cebar_mate");
-    case "truco":
-      return doVerb(rocco, player, "jugar_truco");
-    case "asado":
-      return doVerb(rocco, player, "asado");
-    case "tortas":
-      return doVerb(rocco, player, "tortas_fritas");
-    case "cola":
-      return doVerb(rocco, player, "dar_cola");
-    case "dance":
-      say(rocco, line("dance_ack"), "happy");
-      return doVerb(rocco, player, "bailar");
-    case "sit":
-      return doVerb(rocco, player, "sentarse");
-    case "stand":
-      return doVerb(rocco, player, "levantarse");
-    case "hunt": {
-      const on = !data(rocco, "hunt", true);
-      setData(rocco, "hunt", on);
-      safe("cazar", () => rocco.triggerEvent(on ? "rocco:hunt_on" : "rocco:hunt_off"));
-      player.sendMessage({ translate: on ? "rocco.menu.hunt_on" : "rocco.menu.hunt_off" });
-      return;
-    }
+    case "talk": return talkForm(rocco, player);
+    case "stay": return order("esperar", "wait", "bored");
+    case "follow": return order("seguir", "follow");
+    case "come": return order("teletransportarse", "teleport_ack", "smug");
+    case "sit": return order("sentarse", "sit");
+    case "wake": return order("levantarse", "wake");
+    case "dance": return order("bailar", "dance_ack");
+    case "inventory": return bagForm(rocco, player);
+    case "gear": return gearForm(rocco, player);
+    case "store": return order("guardar", "store_ack", "happy", "todo");
+    case "sort": return order("ordenar", "sort_ack");
+    case "home": return order("cuidar_casa", "home_ack", "smug");
+    case "mate": return order("cebar_mate", "mate_share_ack");
+    case "truco": return order("jugar_truco", "");
+    case "asado": return order("asado", "");
+    case "tortas": return order("tortas_fritas", "");
+    case "cola": return order("dar_cola", "");
+    case "cancel": return order("parar", "stop", "bored");
     case "quiet": {
       const quiet = Date.now() < data(rocco, "quiet_until", 0);
       setData(rocco, "quiet_until", quiet ? 0 : Date.now() + 20 * 60 * 1000);
       setData(rocco, "chatty_until", quiet ? Date.now() + 30 * 60 * 1000 : 0);
       say(rocco, line(quiet ? "chatty" : "shush"), quiet ? "happy" : "bored");
-      return;
+      return undefined;
     }
-    case "places":
-      return placesForm(rocco, player);
-    case "personality":
-      return personalityForm(rocco, player);
-    case "help":
-      return helpForm(rocco, player);
+    case "places": return placesForm(rocco, player);
+    case "personality": return personalityForm(rocco, player);
+    case "help": return helpForm(rocco, player);
+    default: return undefined;
   }
 }
 
 function talkForm(rocco, player) {
   new ModalFormData()
-    .title(title(rocco))
+    .title(displayName(rocco))
     .textField({ translate: "rocco.menu.talk.label" }, { translate: "rocco.menu.talk.placeholder" })
     .show(player)
     .then((res) => {
@@ -137,111 +165,107 @@ function talkForm(rocco, player) {
     });
 }
 
-// ---------------------------------------------------------------- inventario
+// ---------------------------------------------------------------- su equipo
 
-export function capacity(rocco) {
-  return CAPACITY[data(rocco, "pack", 0)] ?? 27;
+const SLOT_ICON = { head: "helmet", chest: "chestplate", legs: "leggings", feet: "boots" };
+const GEAR_ORDER = ["head", "chest", "legs", "feet", "main", "off"];
+
+/** El dibujo de un arma o armadura de Minecraft (los archivos no se llaman igual que el item). */
+function gearIcon(id) {
+  if (!id) return undefined;
+  if (id.startsWith("rocco:")) return "textures/items/rocco/" + id.slice(6);
+  const name = id.slice(10);
+  const odd = { trident: "trident", bow: "bow_standby", crossbow: "crossbow_standby", shield: "shield", turtle_helmet: "turtle_helmet" }[name];
+  return "textures/items/" + (odd ?? name.replace("golden_", "gold_").replace("wooden_", "wood_"));
 }
 
-function usedSlots(container) {
-  return listItems(container).length;
+function itemName(stack) {
+  if (stack.nameTag) return { text: stack.nameTag };
+  const key = safe("nombre", () => stack.localizationKey);
+  return key ? { translate: key } : { text: niceName(stack.typeId) };
 }
 
-/** Le da a Rocco lo que tenes en la mano (si le entra). */
-export function giveHeld(rocco, player) {
-  const held = heldItem(player);
-  if (!held) {
-    player.sendMessage({ translate: "rocco.menu.inventory.empty_hand" });
-    return;
-  }
-  const inv = inventoryOf(rocco);
-  if (!inv) return;
-  if (usedSlots(inv) >= capacity(rocco)) {
-    say(rocco, line("pickup_full"), "bored");
-    return;
-  }
-  setHeldItem(player, undefined);
-  const left = addItem(inv, held);
-  if (left) giveToPlayer(player, left);
-  sound(rocco, "rocco.backpack_open", 0.7);
-  play(rocco, "interact");
+function niceName(id) {
+  const raw = id.replace(/^[a-z_]+:/, "").replace(/_/g, " ");
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
-
-function inventoryForm(rocco, player) {
-  const inv = inventoryOf(rocco);
-  const stacks = listItems(inv);
-  const form = new ActionFormData()
-    .title({ translate: "rocco.menu.inventory" })
-    .body({ rawtext: [{ translate: "rocco.menu.inventory.body" }, { text: " " + stacks.length + "/" + capacity(rocco) }] })
-    .button({ translate: "rocco.menu.inventory.give" }, "textures/ui/upload_glyph");
-  for (const { stack } of stacks) form.button(stack.amount + " × " + niceName(stack));
-  form.show(player).then((res) => {
-    if (res.canceled || res.selection === undefined || !rocco.isValid) return;
-    if (res.selection === 0) {
-      giveHeld(rocco, player);
-      return;
-    }
-    const pick = stacks[res.selection - 1];
-    if (!pick || !inv) return;
-    const now = inv.getItem(pick.slot);
-    if (!now) return;
-    inv.setItem(pick.slot, undefined);
-    giveToPlayer(player, now);
-    inventoryForm(rocco, player);
-  });
-}
-
-function niceName(stack) {
-  const raw = stack.typeId.replace(/^[a-z_]+:/, "").replace(/_/g, " ");
-  return stack.nameTag || raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
-// ---------------------------------------------------------------- equipo y mochila
 
 function gearForm(rocco, player) {
   const g = gear(rocco);
-  const worn = Object.values(g).filter(Boolean).map((id) => id.replace(/^[a-z_]+:/, "").replace(/_/g, " "));
   const pack = data(rocco, "pack", 0);
-  const form = new ActionFormData()
-    .title({ translate: "rocco.menu.gear" })
-    .body({ rawtext: [{ translate: "rocco.menu.gear.body" }, { text: "\n" + (worn.length ? worn.join(", ") : "-") }] })
-    .button({ translate: "rocco.menu.gear.equip" }, "textures/items/iron_chestplate")
-    .button({ translate: "rocco.menu.gear.unequip" }, "textures/ui/refresh_light");
-  if (pack > 0) form.button({ translate: "rocco.menu.gear.pack_off" }, "textures/items/rocco/mochila_" + pack);
+  const inv = inventoryOf(player);
+  const yours = listItems(inv).filter(({ stack }) => gearSlot(stack.typeId) || stack.typeId.startsWith("rocco:mochila_")).slice(0, 14);
+  const form = new ActionFormData().title(GEAR + displayName(rocco)).body(headerText(rocco));
+  const wornButton = (slot, id) => form.button(
+    { rawtext: [{ translate: "rocco.gear." + slot }, { text: ": " + (id ? "§f" : "§7") }, id ? itemName(new ItemStack(id, 1)) : { text: "-" }] },
+    gearIcon(id) ?? (SLOT_ICON[slot] ? "textures/ui/empty_armor_slot_" + SLOT_ICON[slot] : undefined));
+  for (const slot of GEAR_ORDER) wornButton(slot, g[slot]);
+  wornButton("pack", pack ? "rocco:mochila_" + pack : undefined);
+  for (let i = 0; i < 14; i++) {
+    if (yours[i]) form.button({ rawtext: [itemName(yours[i].stack)] }, gearIcon(yours[i].stack.typeId));
+    else form.button("");
+  }
+  form.button({ translate: "rocco.gear.all_off" });
+  form.button({ translate: "rocco.gear.back" });
+  form.button("", portrait(rocco));
+  form.show(player).then((res) => {
+    const pick = res.selection;
+    if (res.canceled || pick === undefined || !rocco.isValid) return;
+    if (pick === 22) return openMenu(rocco, player);
+    if (pick === 21) {
+      const worn = GEAR_ORDER.filter((s) => gear(rocco)[s]);
+      for (const slot of worn) giveToPlayer(player, takeOff(rocco, slot));
+      say(rocco, line(worn.length ? "unequip_done" : "unequip_nothing"), worn.length ? "happy" : "bored");
+    } else if (pick < 6) {
+      const stack = takeOff(rocco, GEAR_ORDER[pick]);
+      if (stack) {
+        giveToPlayer(player, stack);
+        sound(rocco, "rocco.backpack_equip", 0.5);
+      }
+    } else if (pick === 6) removeBackpack(rocco, player);
+    else if (yours[pick - 7]) {
+      const { slot } = yours[pick - 7];
+      const stack = inv.getItem(slot);
+      if (stack && stack.typeId === yours[pick - 7].stack.typeId) {
+        inv.setItem(slot, undefined);
+        if (stack.typeId.startsWith("rocco:mochila_")) equipBackpack(rocco, player, stack);
+        else equipFrom(rocco, player, stack);
+      }
+    }
+    return gearForm(rocco, player);
+  }).catch((e) => console.warn("[Rocco] equipo: " + e));
+}
+
+// ---------------------------------------------------------------- mochila
+
+/** Con mochila no entra todo en una pantalla de cofre (27): se elige que pagina ver y despues se lo toca. */
+function bagForm(rocco, player) {
+  settle(rocco);
+  const n = pages(rocco);
+  if (n <= 1) return doVerb(rocco, player, "cofre", "");
+  const perPage = Array.from({ length: n }, () => 0);
+  for (const { slot } of carried(rocco)) if (perPage[Math.floor(slot / PAGE)] !== undefined) perPage[Math.floor(slot / PAGE)]++;
+  const form = new ActionFormData().title({ translate: "rocco.menu.inventory" }).body({ translate: "rocco.bag.body" });
+  perPage.forEach((used, i) => {
+    const size = Math.min(PAGE, capacity(rocco) - i * PAGE);
+    form.button({ rawtext: [{ translate: i ? "rocco.bag.page" : "rocco.bag.head", with: [String(i + 1)] }, { text: "\n§8" + used + "/" + size }] },
+      i ? "textures/items/rocco/mochila_" + data(rocco, "pack", 0) : "textures/blocks/chest_front");
+  });
   form.show(player).then((res) => {
     if (res.canceled || res.selection === undefined || !rocco.isValid) return;
-    if (res.selection === 0) {
-      const held = heldItem(player);
-      if (held && held.typeId.startsWith("rocco:mochila_")) {
-        equipBackpack(rocco, player, held);
-        return;
-      }
-      if (!held || !gearSlot(held.typeId)) {
-        say(rocco, line("equip_nothing"), "bored");
-        return;
-      }
-      setHeldItem(player, held.amount > 1 ? new ItemStack(held.typeId, held.amount - 1) : undefined);
-      equipFrom(rocco, player, held);
-      say(rocco, line("armor_equip"), "smug");
-    } else if (res.selection === 1) {
-      if (!Object.values(gear(rocco)).some(Boolean)) {
-        say(rocco, line("unequip_nothing"), "bored");
-        return;
-      }
-      unequipAll(rocco, player);
-      say(rocco, line("unequip_done"), "happy");
-    } else if (res.selection === 2) {
-      removeBackpack(rocco, player);
-    }
+    showPage(rocco, res.selection);
+    doVerb(rocco, player, "cofre", "");
   });
+  return undefined;
 }
 
 export function equipBackpack(rocco, player, held) {
   const tier = Number(held.typeId.replace("rocco:mochila_", "")) || 0;
   const before = data(rocco, "pack", 0);
-  setHeldItem(player, undefined);
+  settle(rocco);
   if (before > 0) giveToPlayer(player, new ItemStack("rocco:mochila_" + before, 1));
   setData(rocco, "pack", tier);
+  settle(rocco);
   safe("mochila", () => rocco.setProperty("rocco:pack", tier));
   const seen = json(rocco, "packs_seen", []);
   if (!seen.includes(tier)) {
@@ -252,7 +276,7 @@ export function equipBackpack(rocco, player, held) {
   sound(rocco, "rocco.backpack_equip", 0.8);
 }
 
-function removeBackpack(rocco, player) {
+export function removeBackpack(rocco, player) {
   const tier = data(rocco, "pack", 0);
   if (!tier) {
     say(rocco, line("backpack_none"), "bored");
@@ -262,12 +286,7 @@ function removeBackpack(rocco, player) {
   safe("mochila", () => rocco.setProperty("rocco:pack", 0));
   giveToPlayer(player, new ItemStack("rocco:mochila_" + tier, 1));
   // Lo que ya no le entra, te lo da.
-  const inv = inventoryOf(rocco);
-  const stacks = listItems(inv);
-  for (const { slot, stack } of stacks.slice(CAPACITY[0])) {
-    inv.setItem(slot, undefined);
-    giveToPlayer(player, stack);
-  }
+  settle(rocco);
   say(rocco, line("backpack_removed"), "happy");
 }
 
@@ -290,20 +309,7 @@ function placesForm(rocco, player) {
         .show(player)
         .then((r2) => {
           if (r2.canceled || !r2.formValues) return;
-          const name = String(r2.formValues[0] ?? "").trim().slice(0, 32);
-          if (!name) {
-            say(rocco, line("place_need_name"), "bored");
-            return;
-          }
-          const all = json(rocco, "places", {});
-          if (Object.keys(all).length >= 20 && !all[name]) {
-            say(rocco, line("place_full"), "bored");
-            return;
-          }
-          const l = player.location;
-          all[name] = { x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z), d: player.dimension.id };
-          setJson(rocco, "places", all);
-          say(rocco, line("place_saved", { place: name, name }), "smug");
+          savePlace(rocco, player, r2.formValues[0]);
         });
       return;
     }
@@ -318,10 +324,15 @@ function placeOptions(rocco, player, name, p) {
   new ActionFormData()
     .title(name)
     .body("X " + p.x + "  Y " + p.y + "  Z " + p.z + "\n" + p.d.replace("minecraft:", ""))
+    .button({ translate: "rocco.menu.places.go" }, "textures/items/compass_item")
     .button({ translate: "rocco.menu.places.forget" }, "textures/ui/trash")
     .show(player)
     .then((res) => {
-      if (res.canceled || res.selection !== 0) return;
+      if (res.canceled || res.selection === undefined || !rocco.isValid) return;
+      if (res.selection === 0) {
+        doVerb(rocco, player, "ir_a", name);
+        return;
+      }
       const all = json(rocco, "places", {});
       delete all[name];
       setJson(rocco, "places", all);
@@ -356,4 +367,3 @@ function helpForm(rocco, player) {
     .show(player);
 }
 
-export { busy };

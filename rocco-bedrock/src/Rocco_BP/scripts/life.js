@@ -6,10 +6,16 @@ import {
   particle, data, setData, animBusy, calmFace, roccoOf,
 } from "./rocco.js";
 import { line } from "./offline.js";
+import { refreshTag, tickMood, tickBond } from "./mood.js";
+import { tickLid } from "./lid.js";
+import { tickShare } from "./share.js";
+import { tickErrand } from "./errand.js";
+import { resumeHome } from "./work.js";
+import { settle } from "./bag.js";
 import { now, chance, randInt, choice, dist2, safe, passable, standable } from "./util.js";
-import { busy, poseAnim, drinkMate, drinkCola, tickShare, wave, sleep, standUp, clearTask } from "./activities.js";
+import { busy, poseAnim, drinkMate, drinkCola, wave, sleep, standUp, clearTask } from "./activities.js";
 import { tickCooking } from "./cooking.js";
-import { showGear, restoreGrave, onFightEnded } from "./combat.js";
+import { showGear, restoreGrave, onFightEnded, applyTargets, targetsOf } from "./combat.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
 
@@ -99,6 +105,7 @@ function tickAwakening(rocco) {
     if (o) rocco.getComponent("minecraft:tameable")?.tame(o);
   });
   rocco.triggerEvent("rocco:wake");
+  applyTargets(rocco, targetsOf(rocco));
   r.animUntil = 0;
   say(rocco, line("awaken"), "smug");
   if (o) {
@@ -174,8 +181,6 @@ function followOwnerSleep(rocco) {
 
 // ---------------------------------------------------------------- cada tick
 
-let restored = false;
-
 export function tickAll() {
   const t = now();
   for (const rocco of allRoccos()) {
@@ -195,6 +200,12 @@ function tickOne(rocco, t) {
     if (s === "rising") setState(rocco, "active");
     // Fisica y proteccion segun el estado (un Rocco de una version anterior no las trae).
     safe("fisica", () => rocco.triggerEvent("rocco:physics"));
+    safe("fisica", () => rocco.triggerEvent("rocco:walk_end"));
+    // 20 de vida, como en Java (los de la version anterior tenian 40).
+    if (!data(rocco, "vida20", false)) {
+      safe("vida", () => rocco.triggerEvent("rocco:vida"));
+      setData(rocco, "vida20", true);
+    }
     safe("sin daño", () => rocco.setProperty("rocco:safe", state(rocco) !== "active"));
     // Si el mundo se cerro mientras comia o regalaba algo, que no le quede en la mano.
     roccoHolds(rocco, undefined);
@@ -207,10 +218,19 @@ function tickOne(rocco, t) {
         rocco.setDynamicProperty("rocco:mate_out", false);
       });
     }
+    if (state(rocco) === "active") applyTargets(rocco, targetsOf(rocco));
+    settle(rocco);
     restoreGrave(rocco);
+    system.runTimeout(() => {
+      if (rocco.isValid && !busy(rocco)) safe("cuidar la casa", () => resumeHome(rocco, owner(rocco)));
+    }, 40);
     setFace(rocco, state(rocco) === "plant" ? "sleep" : calmFace(rocco), 0);
   }
   tickLooks(rocco);
+  if (t >= (r.nextTag ?? 0)) {
+    r.nextTag = t + 10;
+    refreshTag(rocco);
+  }
   const s = state(rocco);
   if (s === "plant") {
     hold(rocco, "plant_idle");
@@ -222,21 +242,25 @@ function tickOne(rocco, t) {
   }
   if (s === "grave" || s === "rising") return;
 
+  tickLid(rocco, t);
   tickCooking(rocco);
   tickShare(rocco);
+  tickErrand(rocco, t);
   tickTruco(rocco);
   if (r.task && r.taskUntil <= t) clearTask(rocco);
   tickRegen(rocco, t);
   if (r.inFight && t - (r.lastHitAt ?? 0) > 120) onFightEnded(rocco);
 
   if (t % 20 === 0) {
+    tickMood(rocco, t);
+    tickBond(rocco);
     followOwnerSleep(rocco);
     idleChoice(rocco);
     spontaneous(rocco);
   }
   // Sin otra cosa que mostrar: sentado, dormido, pensando o caminar/quieto (lo elige el cliente).
   // Las tareas (cebar mate, bailar...) y las escenas manejan sus propias animaciones.
-  if (!animBusy(rocco) && !r.scene && !r.task) hold(rocco, poseAnim(rocco));
+  if (!animBusy(rocco) && !r.scene && !r.task && !r.lid) hold(rocco, poseAnim(rocco));
 }
 
 // ---------------------------------------------------------------- curarse

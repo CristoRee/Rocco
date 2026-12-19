@@ -12,12 +12,37 @@ export function lentMate() {
   return stack;
 }
 
+/** El mate de a poco: lleno, dos sorbos y vacio (el modelo va bajando, como en Java). */
+export const MATES = ["rocco:mate", "rocco:mate_sorbo_1", "rocco:mate_sorbo_2", "rocco:mate_vacio"];
+
+export function isLentMate(stack) {
+  return !!stack && MATES.includes(stack.typeId) && safe("marca", () => stack.getDynamicProperty(LENT)) === true;
+}
+
+export function hasLentMate(player) {
+  const c = inventoryOf(player);
+  if (!c) return false;
+  for (let i = 0; i < c.size; i++) if (isLentMate(c.getItem(i))) return true;
+  return false;
+}
+
+/** Despues de un sorbo queda en la mano el mate con menos. Devuelve cuantos sorbos lleva (1 a 3). */
+export function sipMate(player, stack) {
+  const at = MATES.indexOf(stack.typeId);
+  if (at < 0 || at > 2) return 0;
+  const next = new ItemStack(MATES[at + 1], 1);
+  if (safe("marca", () => stack.getDynamicProperty(LENT)) === true) safe("marca", () => next.setDynamicProperty(LENT, true));
+  if (!heldItem(player) || MATES.includes(heldItem(player).typeId)) setHeldItem(player, next);
+  else giveToPlayer(player, next);
+  return at + 1;
+}
+
 export function takeLentMate(container) {
   if (!container) return 0;
   let taken = 0;
   for (let i = 0; i < container.size; i++) {
     const s = container.getItem(i);
-    if (s && s.typeId === "rocco:mate" && safe("marca", () => s.getDynamicProperty(LENT)) === true) {
+    if (isLentMate(s)) {
       container.setItem(i, undefined);
       taken++;
     }

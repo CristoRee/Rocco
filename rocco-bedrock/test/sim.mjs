@@ -1,5 +1,5 @@
 // Corre los scripts de Rocco para Bedrock contra la imitacion del juego, de punta a punta.
-import { world, startup, advance, addPlayer, log, ItemStack, commands } from "@minecraft/server";
+import { world, startup, advance, addPlayer, log, ItemStack, commands, options } from "@minecraft/server";
 import { ui } from "@minecraft/server-ui";
 
 const fails = [];
@@ -17,6 +17,24 @@ const run = async (n) => {
 const say = (p, text) => commands["rocco:decir"]({ sourceEntity: p }, text);
 const inv = (e) => e.getComponent("minecraft:inventory").container;
 const count = (e, id) => inv(e).slots.reduce((n, s) => n + (s && s.typeId === id ? s.amount : 0), 0);
+/** Clic derecho de verdad: pasa por el aviso "antes de". Devuelve true si el juego abre el cofre. */
+const touch = (target, sneak = false) => {
+  p.isSneaking = sneak;
+  const held = p.getComponent("minecraft:equippable").getEquipment("Mainhand");
+  const ev = { player: p, target, itemStack: held, cancel: false };
+  advance(5);
+  world.beforeEvents.playerInteractWithEntity.fire(ev);
+  return !ev.cancel;
+};
+/** Toma los tres sorbos del mate que te presto, como hace el juego: avisa con lo que tenias en la mano. */
+const drinkLent = async () => {
+  for (let i = 0; i < 3; i++) {
+    const s = inv(p).slots.find((x) => x && x.props["rocco:prestado"] && x.typeId !== "rocco:mate_vacio");
+    if (!s) return;
+    world.afterEvents.itemCompleteUse.fire({ source: p, itemStack: s.clone() });
+    await run(4);
+  }
+};
 const lastRocco = () => log.messages.filter((m) => m.includes("<Rocco>")).slice(-1)[0] || "";
 
 await import("./main.js");
@@ -32,7 +50,7 @@ const rocco = overworld.getEntities({ type: "rocco:rocco" })[0];
 check("Rocco brota al entrar", !!rocco);
 check("brota plantado", rocco.getDynamicProperty("rocco:state") === "plant" && rocco.getProperty("rocco:plant") === true);
 check("muestra plant_idle", rocco.getProperty("rocco:anim") > 0);
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
+touch(rocco);
 await run(5);
 check("empieza a despertar", rocco.getDynamicProperty("rocco:state") === "awakening");
 await run(130);
@@ -51,7 +69,7 @@ ui.respond = (form) => {
   return { formValues: ["hola rocco, como andas?"] };
 };
 const before = log.messages.length;
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
+touch(rocco, true);
 await run(5);
 check("el menu habla y contesta", log.messages.slice(before).some((m) => m.includes("<Rocco>")));
 ui.respond = () => ({ canceled: true });
@@ -77,7 +95,7 @@ check("arranca el asado", rocco.getProperty("rocco:anim") > 0 && rocco.events.in
 let sawBits = false;
 for (let i = 0; i < 900; i++) { await run(1); if (rocco.getProperty("rocco:bits") > 0) sawBits = true; }
 check("el asado muestra la carne (bits)", sawBits);
-check("asado listo: te da 2 de tira y 1 bondiola", count(p, "rocco:asado_de_tira") === 2 && count(p, "rocco:bondiola_asada") === 1);
+check("asado listo: guarda 2 de tira y 1 bondiola", count(rocco, "rocco:asado_de_tira") === 2 && count(rocco, "rocco:bondiola_asada") === 1);
 check("gasto la carne", count(rocco, "minecraft:beef") === 0 && count(rocco, "minecraft:porkchop") === 0);
 check("libre despues del asado", rocco.events.lastIndexOf("rocco:free") > rocco.events.lastIndexOf("rocco:busy"));
 
@@ -85,22 +103,35 @@ check("libre despues del asado", rocco.events.lastIndexOf("rocco:free") > rocco.
 inv(p).addItem(new ItemStack("minecraft:wheat", 2));
 say(p, "haceme unas tortas fritas");
 await run(1300);
-check("tortas fritas: 2", count(p, "rocco:torta_frita") === 2 && count(p, "minecraft:wheat") === 0);
+check("tortas fritas: 2", count(rocco, "rocco:torta_frita") === 2 && count(p, "minecraft:wheat") === 0);
 
 // ---------- mate compartido (con un mate propio del jugador, que no se tiene que perder)
-const lent = (e) => inv(e).slots.reduce((n, s) => n + (s && s.typeId === "rocco:mate" && s.props["rocco:prestado"] ? s.amount : 0), 0);
-inv(p).addItem(new ItemStack("rocco:mate", 1));
+const lent = (e) => inv(e).slots.reduce((n, s) => n + (s && s.typeId.startsWith("rocco:mate") && s.props["rocco:prestado"] ? s.amount : 0), 0);
+inv(p).setItem(9, new ItemStack("rocco:mate", 1));
 say(p, "cebame un mate");
 let rounds = 0;
-for (let i = 0; i < 4000 && rounds < 10; i++) {
-  await run(1);
-  if (lent(p) > 0) {
-    await run(20);
-    world.afterEvents.itemCompleteUse.fire({ source: p, itemStack: new ItemStack("rocco:mate") });
-    rounds++;
+{
+  const { rt } = await import("./rocco.js");
+  const { setHeldItem } = await import("./items.js");
+  const step = () => rt(rocco).taskData?.step;
+  setHeldItem(p, undefined);
+  for (let i = 0; i < 4000 && rounds < 4; i++) {
+    await run(1);
+    if (step() === "offer") {
+      touch(rocco);
+      await run(25);
+      if (!lent(p)) break;
+      await drinkLent();
+      check("quedo vacio en la mano", p.getComponent("minecraft:equippable").getEquipment("Mainhand")?.typeId === "rocco:mate_vacio");
+      touch(rocco);
+      await run(12);
+      if (!lent(p)) rounds++;
+    }
   }
+  // Nadie agarra el que sigue: se lo toma el y guarda todo.
+  for (let i = 0; i < 4000 && rt(rocco).task === "share"; i++) await run(1);
+  check("termina la ronda solo", rt(rocco).task !== "share");
 }
-await run(200);
 check("tomo varios mates (" + rounds + ")", rounds >= 3);
 check("no te queda el mate de Rocco", lent(p) === 0);
 check("tu propio mate sigue en tu inventario", count(p, "rocco:mate") === 1);
@@ -122,7 +153,7 @@ check("le pega con animacion", rocco.getProperty("rocco:anim") > 0);
 world.afterEvents.dataDrivenEntityTrigger.fire({ entity: rocco, eventId: "rocco:died" });
 await run(200);
 check("queda en la tumba", rocco.getDynamicProperty("rocco:state") === "grave");
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
+touch(rocco);
 await run(200);
 check("lo desenterras", rocco.getDynamicProperty("rocco:state") === "active");
 
@@ -162,21 +193,38 @@ check("lo desenterras", rocco.getDynamicProperty("rocco:state") === "active");
 // ---------- se cura solo, pero no en plena pelea
 {
   const h = rocco.getComponent("minecraft:health");
-  h.setCurrentValue(20);
+  h.setCurrentValue(10);
   const { onRoccoHurt } = await import("./combat.js");
   onRoccoHurt(rocco, 0, {});
   await run(80);
-  check("recien golpeado no se cura", h.currentValue === 20);
+  check("recien golpeado no se cura", h.currentValue === 10);
   await run(340);
-  check("despues se cura solo", h.currentValue >= 26 && h.currentValue <= 32);
+  check("despues se cura solo", h.currentValue >= 13 && h.currentValue <= 20);
   await run(1200);
-  check("hasta el maximo", h.currentValue === 40);
+  check("hasta el maximo", h.currentValue === 20);
 }
 
 // ---------- equipo
-inv(p).setItem(0, new ItemStack("minecraft:iron_chestplate"));
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
-await run(3);
+/** Se lo pone desde la pantalla de equipo, como un jugador. */
+const wearFrom = async (id) => {
+  inv(p).addItem(new ItemStack(id, 1));
+  let shown = false;
+  ui.respond = (form) => {
+    const texts = form.buttons.map((b) => JSON.stringify(b.text));
+    const gearAt = texts.findIndex((t) => t.includes("rocco.menu.gear"));
+    if (gearAt >= 0) return { selection: gearAt };
+    const key = id.replace("minecraft:", "");
+    const at = texts.findIndex((t, i) => i >= 7 && t.includes(key));
+    if (shown || at < 0) return { canceled: true };
+    shown = true;
+    return { selection: at };
+  };
+  touch(rocco, true);
+  await run(6);
+  ui.respond = () => ({ canceled: true });
+  return shown && count(p, id) === 0;
+};
+await wearFrom("minecraft:iron_chestplate");
 check("se pone la pechera de hierro", rocco.getProperty("rocco:armor_chest") === 3);
 {
   const { equipFrom } = await import("./combat.js");
@@ -186,12 +234,10 @@ check("se pone la pechera de hierro", rocco.getProperty("rocco:armor_chest") ===
   equipFrom(rocco, p, new ItemStack("minecraft:copper_sword", 1));
   check("el cobre se puede poner", rocco.getProperty("rocco:armor_feet") === 3 && rocco.getProperty("rocco:weapon") === 1);
 }
-inv(p).setItem(0, new ItemStack("minecraft:diamond_sword"));
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
-await run(3);
+await wearFrom("minecraft:diamond_sword");
 check("agarra la espada de diamante", rocco.getProperty("rocco:weapon") === 1 && rocco.getProperty("rocco:weapon_mat") === 4);
 inv(p).setItem(0, new ItemStack("rocco:mochila_3"));
-world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
+touch(rocco);
 await run(3);
 check("se pone la mochila 3", rocco.getProperty("rocco:pack") === 3);
 
@@ -213,7 +259,7 @@ for (let i = 0; i < 20 * 60 * 25; i++) {
   await run(1);
   if (count(p, "rocco:mate") > 0) {
     await run(10);
-    world.afterEvents.itemCompleteUse.fire({ source: p, itemStack: new ItemStack("rocco:mate") });
+    await drinkLent();
     truco.mates++;
   }
   if (overworld.getEntities({ type: "rocco:truco_mesa" }).length === 0) { ended = true; break; }
@@ -264,6 +310,8 @@ const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount
   rt(rocco).scene = null;
   check("y cuando se desocupa, si", await gifted(1200));
 }
+
+await import("./chores.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, ui, log, options, lastRocco, world }));
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));
 origWarn("\nErrores de ejecucion: " + errors.length);

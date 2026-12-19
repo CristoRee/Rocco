@@ -22,7 +22,22 @@ export const CustomCommandStatus = { Success: 0, Failure: 1 };
 export const HudVisibility = { Hide: 0, Reset: 1 };
 export const HudElement = { HorseHealth: 10 };
 
+export const EnchantmentTypes = {};
+const LEVELS = { sharpness: 5, unbreaking: 3, mending: 1, protection: 4, efficiency: 5, smite: 5 };
+export class EnchantmentType {
+  constructor(id) { this.id = id.includes(":") ? id : "minecraft:" + id; this.maxLevel = LEVELS[this.id.slice(10)] ?? 1; }
+}
+
+const NOT_ITEMS = /^minecraft:(reeds|carrots|potatoes|\w+ \w+)$/;
+const ITEMS = new Set(("iron_ingot gold_ingot copper_ingot diamond coal charcoal stick torch oak_planks birch_planks oak_log birch_log wheat wheat_seeds carrot potato bread beef cooked_beef " +
+  "bone dirt cobblestone chest furnace crafting_table door arrow bow iron_helmet iron_pickaxe wooden_pickaxe stone_pickaxe diamond_pickaxe iron_axe stone_hoe shears white_wool red_wool egg feather leather cod fishing_rod string oak_sapling").split(" "));
+export const ItemTypes = { get: (id) => (!NOT_ITEMS.test(id) && ITEMS.has(id.replace("minecraft:", "")) ? { id } : undefined) };
+
+const DURABLE = /_(pickaxe|axe|shovel|hoe|sword|helmet|chestplate|leggings|boots)$|:(shears|fishing_rod|bow|shield)$/;
 export class ItemStack {
+  get localizationKey() { return "item." + this.typeId.replace("minecraft:", "") + ".name"; }
+  get maxAmount() { return DURABLE.test(this.typeId) || /mate|bucket$|mochila|bed$/.test(this.typeId) ? 1 : /egg$|roco_cola/.test(this.typeId) ? 16 : 64; }
+  isStackableWith(o) { return o.typeId === this.typeId && this.maxAmount > 1 && JSON.stringify(o.props) === JSON.stringify(this.props); }
   constructor(typeId, amount = 1) {
     this.typeId = typeId.includes(":") ? typeId : "minecraft:" + typeId;
     this.amount = amount;
@@ -34,15 +49,34 @@ export class ItemStack {
   getComponent(id) {
     const foods = ["beef", "bread", "apple", "cooked_beef", "porkchop", "torta_frita", "asado_de_tira", "mate", "roco_cola"];
     if (id === "minecraft:food" && foods.some((f) => this.typeId.endsWith(f))) return { nutrition: 4 };
+    if (id === "minecraft:durability" && DURABLE.test(this.typeId)) {
+      const stack = this;
+      return { maxDurability: 250, get damage() { return stack.wear ?? 0; }, set damage(v) { stack.wear = v; } };
+    }
+    if (id === "minecraft:enchantable" && DURABLE.test(this.typeId)) {
+      this.magic ??= [];
+      const list = this.magic;
+      return {
+        getEnchantments: () => [...list], getEnchantment: (t) => list.find((e) => e.type.id === t.id),
+        canAddEnchantment: (e) => !list.some((x) => x.type.id === e.type.id) && !!LEVELS[e.type.id.slice(10)] && e.level <= e.type.maxLevel,
+        addEnchantment: (e) => { list.push(e); }, addEnchantments: (all) => { list.push(...all); },
+      };
+    }
     return undefined;
   }
-  clone() { const s = new ItemStack(this.typeId, this.amount); s.props = { ...this.props }; return s; }
+  clone() { const s = new ItemStack(this.typeId, this.amount); s.props = { ...this.props }; s.wear = this.wear; s.nameTag = this.nameTag; if (this.magic) s.magic = [...this.magic]; return s; }
 }
 
 export class Container {
   constructor(size) { this.size = size; this.slots = new Array(size).fill(undefined); }
   getItem(i) { const s = this.slots[i]; return s ? s.clone() : undefined; }
-  setItem(i, s) { this.slots[i] = s ? s.clone() : undefined; }
+  setItem(i, s) {
+    if (i < 0 || i >= this.size) throw new Error("lugar fuera del contenedor: " + i);
+    if (s && s.amount > s.maxAmount) throw new Error("stack de mas: " + s.typeId + " x" + s.amount);
+    this.slots[i] = s ? s.clone() : undefined;
+  }
+  get emptySlotsCount() { return this.slots.filter((s) => !s).length; }
+  swapItems(a, b, other) { const x = this.slots[a]; this.slots[a] = other.slots[b]; other.slots[b] = x; }
   addItem(stack) {
     // Como el juego: el mate no se apila (de a 1) y lo guardado conserva sus propiedades.
     const max = stack.typeId === "rocco:mate" ? 1 : 64;
@@ -59,8 +93,12 @@ export class Container {
   }
 }
 
+const FARM = { "minecraft:sheep": 1, "minecraft:cow": 1, "minecraft:chicken": 1, "minecraft:pig": 1 };
+export class MolangVariableMap { setFloat(k, v) { if (!Number.isFinite(v)) throw new Error("molang " + k + ": " + v); } }
 let nextEntityId = 1;
 export class Entity {
+  isInWater = false;
+  isOnGround = true;
   constructor(typeId, dimension, location) {
     this.id = String(nextEntityId++);
     this.typeId = typeId;
@@ -77,10 +115,17 @@ export class Entity {
       Object.assign(this.props, { "rocco:anim": 0, "rocco:seq": 0, "rocco:face": 0, "rocco:talk": false, "rocco:eating": false, "rocco:plant": true, "rocco:safe": true,
         "rocco:pack": 0, "rocco:garden": false, "rocco:mate": false, "rocco:bits": 0, "rocco:armor_head": 0, "rocco:armor_chest": 0,
         "rocco:armor_legs": 0, "rocco:armor_feet": 0, "rocco:weapon": 0, "rocco:weapon_mat": 0, "rocco:shield": false });
-      this.components["minecraft:inventory"] = { container: new Container(54) };
-      this.components["minecraft:health"] = health(40);
+      this.components["minecraft:inventory"] = { container: new Container(216) };
+      this.components["minecraft:health"] = health(20);
       this.components["minecraft:tameable"] = { tame: (p) => { this.owner = p; return true; } };
     }
+    if (FARM[typeId]) {
+      this.baby = false;
+      this.sheared = false;
+      this.components["minecraft:health"] = health(10);
+    }
+    if (/zombie/.test(typeId)) this.components["minecraft:health"] = health(20);
+    if (typeId === "minecraft:arrow") this.components["minecraft:projectile"] = { shoot: (v) => { if (!Number.isFinite(v.x + v.y + v.z)) throw new Error("tiro roto"); log.events.push("flecha"); } };
     if (typeId === "rocco:truco_silla") {
       this.props["rocco:for_rocco"] = false;
       const riders = [];
@@ -109,13 +154,34 @@ export class Entity {
   }
   getDynamicProperty(k) { return this.dyn[k]; }
   setDynamicProperty(k, v) { if (!this.isValid) throw new Error("entidad invalida"); this.dyn[k] = v; }
-  getComponent(id) { return this.components[id.includes(":") ? id : "minecraft:" + id]; }
-  triggerEvent(e) { if (!this.isValid) throw new Error("entidad invalida"); this.events.push(e); log.events.push(this.typeId + " " + e); }
+  getComponent(id) {
+    if (id === "minecraft:is_baby") return this.baby ? {} : undefined;
+    if (id === "minecraft:type_family") return { hasTypeFamily: (f) => f === "monster" && /zombie|skeleton|creeper/.test(this.typeId) };
+    if (id === "minecraft:is_sheared") return this.sheared ? {} : undefined;
+    return this.components[id.includes(":") ? id : "minecraft:" + id];
+  }
+  getRotation() { return { ...this.rotation }; }
+  lookAt() {}
+  applyKnockback() {}
+  clearVelocity() {}
+  tryTeleport(loc, opts) { this.teleport(loc, opts); return true; }
+  triggerEvent(e) {
+    if (!this.isValid) throw new Error("entidad invalida");
+    if (e === "minecraft:on_sheared") this.sheared = true;
+    if (e === "minecraft:entity_born") this.baby = true;
+    const walk = /^rocco:walk_(\w+)$/.exec(e);
+    if (walk) this.chasing = walk[1] === "end" ? undefined : "rocco:meta_" + walk[1];
+    this.events.push(e); log.events.push(this.typeId + " " + e); }
   teleport(loc, opts) { this.location = { ...loc }; if (opts?.dimension) this.dimension = opts.dimension; if (opts?.rotation) this.rotation = opts.rotation; }
   setRotation(r) { this.rotation = r; }
   getViewDirection() { return { x: 0, y: 0, z: 1 }; }
   remove() { this.isValid = false; this.dimension.entities = this.dimension.entities.filter((e) => e !== this); world.afterEvents.entityRemove.fire({ removedEntityId: this.id, typeId: this.typeId }); }
-  applyDamage(n) { const h = this.components["minecraft:health"]; if (h) h.currentValue -= n; return true; }
+  applyDamage(n) {
+    const h = this.components["minecraft:health"];
+    if (h) h.currentValue -= n;
+    if (h && h.currentValue <= 0 && (FARM[this.typeId] || /zombie/.test(this.typeId))) this.remove();
+    return true;
+  }
   addEffect() {}
 }
 
@@ -137,30 +203,91 @@ export class Player extends Entity {
       getEquipment(slot) { return slot === "Mainhand" ? self.getComponent("inventory").container.getItem(0) : undefined; },
       setEquipment(slot, s) { if (slot === "Mainhand") self.getComponent("inventory").container.setItem(0, s); return true; },
     };
+    this.looking = undefined;
+    this.inputInfo = { getMovementVector: () => ({ x: 0, y: 0 }) };
     this.onScreenDisplay = { setActionBar: (t) => { this.actionbar = t; }, setHudVisibility: (v, e) => { this.hud = v; } };
   }
+  getEntitiesFromViewDirection() { return []; }
+  getHeadLocation() { return { x: this.location.x, y: this.location.y + 1.6, z: this.location.z }; }
+  getBlockFromViewDirection() { return this.looking ? { block: this.dimension.getBlock(this.looking), face: "Up" } : undefined; }
   sendMessage(m) { const t = typeof m === "string" ? m : JSON.stringify(m); this.inbox.push(t); log.messages.push(this.name + " <- " + t); }
 }
 
+// Un mundo de bloques: piso de piedra en y < 0, aire arriba y lo que ponga cada prueba.
+export class BlockPermutation {
+  constructor(id, states = {}) { this.type = { id }; this.states = states; }
+  static resolve(id, states) {
+    if (/^minecraft:(bone|stick|coal|wheat_seeds|iron_\w*axe|bread)$/.test(id)) throw new Error("no es un bloque: " + id);
+    return new BlockPermutation(id, states);
+  }
+  getState(k) { return this.states[k]; }
+  withState(k, v) { return new BlockPermutation(this.type.id, { ...this.states, [k]: v }); }
+}
+const AIR = new BlockPermutation("minecraft:air");
+const STONE = new BlockPermutation("minecraft:stone");
+const THIN = /air|torch|crop|wheat|carrots|potatoes|sapling|reeds|water|_bush|stem$|nether_wart/;
+export class BlockVolume { constructor(from, to) { this.from = from; this.to = to; } }
+const keyOf = (l) => Math.floor(l.x) + "," + Math.floor(l.y) + "," + Math.floor(l.z);
+
 class Block {
-  constructor(air, solid) { this.isAir = air; this.isLiquid = false; this.typeId = air ? "minecraft:air" : "minecraft:stone"; this._solid = solid; }
-  isLiquidBlocking() { return !!this._solid; }
+  constructor(dimension, loc) { this.dimension = dimension; this.x = Math.floor(loc.x); this.y = Math.floor(loc.y); this.z = Math.floor(loc.z); this.key = keyOf(loc); }
+  get permutation() { return this.dimension.blocks.get(this.key) ?? (this.y < 0 ? STONE : AIR); }
+  get typeId() { return this.permutation.type.id; }
+  get isAir() { return this.typeId === "minecraft:air"; }
+  get isLiquid() { return this.typeId === "minecraft:water"; }
+  get isWaterlogged() { return false; }
+  isLiquidBlocking() { return !THIN.test(this.typeId); }
+  setPermutation(p) { this.dimension.blocks.set(this.key, p); }
+  setType(id) { this.setPermutation(new BlockPermutation(id)); }
+  getComponent(id) {
+    if (id !== "minecraft:inventory" || !/chest|barrel|furnace/.test(this.typeId)) return undefined;
+    const boxes = this.dimension.boxes;
+    if (!boxes.has(this.key)) boxes.set(this.key, new Container(/furnace/.test(this.typeId) ? 3 : 27));
+    return { container: boxes.get(this.key) };
+  }
 }
 
+const LOOT = {
+  "minecraft:wheat": () => [new ItemStack("minecraft:wheat", 1), new ItemStack("minecraft:wheat_seeds", 2)], "minecraft:stone": () => [new ItemStack("minecraft:cobblestone", 1)],
+  "minecraft:iron_ore": () => [new ItemStack("minecraft:raw_iron", 1)],
+};
+
 class Dimension {
-  constructor(id) { this.id = id; this.entities = []; }
+  constructor(id) { this.id = id; this.entities = []; this.blocks = new Map(); this.boxes = new Map(); this.heightRange = { min: -64, max: 320 }; }
+  getBlocks(volume, filter) {
+    const out = [];
+    const { from, to } = volume;
+    if ((to.x - from.x + 1) * (to.y - from.y + 1) * (to.z - from.z + 1) > 32768) throw new Error("volumen demasiado grande");
+    if (filter.includeTypes.includes("minecraft:stone")) for (let x = from.x; x <= to.x; x++) for (let z = from.z; z <= to.z; z++) for (let y = from.y; y <= to.y; y++) { if (this.getBlock({ x, y, z }).typeId === "minecraft:stone") out.push({ x, y, z }); }
+    for (const [key, p] of this.blocks) {
+      const [x, y, z] = key.split(",").map(Number);
+      if (p.type.id !== "minecraft:stone" && filter.includeTypes.includes(p.type.id) && x >= from.x && x <= to.x && y >= from.y && y <= to.y && z >= from.z && z <= to.z) out.push({ x, y, z });
+    }
+    return { getBlockLocationIterator: () => out[Symbol.iterator]() };
+  }
+  getTopmostBlock({ x, z }) { return this.getBlock({ x, y: -1, z }); }
   getLightLevel() { return 15; }
-  getEntities(q) { return this.entities.filter((e) => !q?.type || e.typeId === q.type); }
+  getEntities(q) {
+    return this.entities.filter((e) => e.isValid && (!q?.type || e.typeId === q.type) && (!q?.families || (q.families.includes("monster") && /zombie|skeleton|creeper/.test(e.typeId)))
+      && (!q?.maxDistance || Math.hypot(e.location.x - q.location.x, e.location.y - q.location.y, e.location.z - q.location.z) <= q.maxDistance));
+  }
   spawnEntity(type, loc) {
     const e = new Entity(type, this, loc);
     this.entities.push(e);
     log.spawned.push(type);
     return e;
   }
-  spawnItem(stack, loc) { log.events.push("item " + stack.typeId + " x" + stack.amount); return new Entity("minecraft:item", this, loc); }
+  spawnItem(stack, loc) {
+    log.events.push("item " + stack.typeId + " x" + stack.amount);
+    const e = new Entity("minecraft:item", this, loc);
+    e.components["minecraft:item"] = { itemStack: stack.clone() };
+    this.entities.push(e);
+    return e;
+  }
   spawnParticle(id) { log.particles.push(id); }
   playSound(id) { log.sounds.push(id); }
-  getBlock(loc) { return loc.y < 0 ? new Block(false, true) : new Block(true, false); }
+  getBlock(loc) { return new Block(this, loc); }
+  put(x, y, z, id, states) { this.blocks.set(x + "," + y + "," + z, new BlockPermutation(id, states)); return this.getBlock({ x, y, z }); }
 }
 
 const dims = { "minecraft:overworld": new Dimension("minecraft:overworld"), "minecraft:nether": new Dimension("minecraft:nether"), "minecraft:the_end": new Dimension("minecraft:the_end") };
@@ -173,11 +300,15 @@ export const world = {
   getDynamicProperty: (k) => worldDyn[k],
   setDynamicProperty: (k, v) => { worldDyn[k] = v; },
   getTimeOfDay: () => 6000,
+  getLootTableManager: () => ({
+    generateLootFromBlock: (b) => (LOOT[b.typeId] ?? (() => [new ItemStack(b.typeId, 1)]))(),
+    getLootTable: (path) => ({ path }), generateLootFromTable: () => [new ItemStack("minecraft:cod", 1)],
+  }),
   afterEvents: {
     playerSpawn: signal(), playerInteractWithEntity: signal(), entityHitEntity: signal(), entityHurt: signal(),
     dataDrivenEntityTrigger: signal(), entityRemove: signal(), entityHealthChanged: signal(), itemCompleteUse: signal(), playerLeave: signal(),
   },
-  beforeEvents: { playerLeave: signal(), chatSend: signal() },
+  beforeEvents: { playerLeave: signal(), chatSend: signal(), playerInteractWithEntity: signal() },
 };
 
 export const system = {
@@ -200,11 +331,37 @@ export function startup() {
 export function advance(n = 1, onError = (e) => { throw e; }) {
   for (let i = 0; i < n; i++) {
     tick++;
+    physics();
     for (const [id, t] of [...timeouts]) {
       if (t.at <= tick) { timeouts.delete(id); try { t.fn(); } catch (e) { onError(e); } }
     }
     for (const iv of intervals.values()) {
       if (iv.next <= tick) { iv.next = tick + iv.every; try { iv.fn(); } catch (e) { onError(e); } }
+    }
+  }
+}
+
+/** Rocco camina hacia su marcador, como con el buscador de caminos del juego. Los hornos cocinan. */
+export const options = { stuck: false };
+function physics() {
+  for (const d of Object.values(dims)) {
+    for (const e of d.entities) {
+      if (e.typeId !== "rocco:rocco" || !e.chasing || options.stuck) continue;
+      const to = d.entities.find((x) => x.typeId === e.chasing)?.location;
+      if (!to) continue;
+      const dx = to.x - e.location.x, dy = to.y - e.location.y, dz = to.z - e.location.z;
+      const len = Math.hypot(dx, dy, dz);
+      const k = len < 0.25 ? 1 : 0.25 / len;
+      e.location = { x: e.location.x + dx * k, y: e.location.y + dy * k, z: e.location.z + dz * k };
+    }
+    for (const [key, p] of d.blocks) {
+      if (p.type.id !== "minecraft:furnace" || tick % 200) continue;
+      const c = d.boxes.get(key);
+      if (!c || !c.slots[0] || !c.slots[1]) continue;
+      c.slots[0].amount--;
+      if (!c.slots[0].amount) c.slots[0] = undefined;
+      if (c.slots[2]) c.slots[2].amount++;
+      else c.slots[2] = new ItemStack("minecraft:cooked_beef", 1);
     }
   }
 }
