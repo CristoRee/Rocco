@@ -27,6 +27,7 @@
 - **En el truco, al tomar el mate** ya no te tapan la mesa las partículas rosas de la regeneración (la regeneración sigue igual).
 - **En los menús, el Rocco chiquito** ya no muestra su nombre ni sus corazones encima.
 - **Si ya tenía un enemigo marcado mientras hacía otra cosa** (por ejemplo, tomando mate), a veces no lo dejaba para ir a pelear.
+- **Si le pedías mate con monstruos cerca** te decía "Dejame llegar a tierra firme". Ahora te dice que primero hay que sacar a los bichos.
 
 ## 1.6.0
 

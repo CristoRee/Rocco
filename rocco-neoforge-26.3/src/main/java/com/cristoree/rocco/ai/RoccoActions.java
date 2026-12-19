@@ -378,7 +378,8 @@ public final class RoccoActions
         }
         if (!rocco.mateShare().request(player))
         {
-            rocco.sayLine("mate_share_cant");
+            // Con bichos cerca la razon es otra: "tierra firme" no tenia sentido parado en el pasto.
+            rocco.sayLine(rocco.hostileNearby() ? "cook_danger" : "mate_share_cant");
             return SAID;
         }
         return OK;

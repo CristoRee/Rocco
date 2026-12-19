@@ -26,6 +26,7 @@ Changes since 1.6.0.
 - **In truco, drinking the mate** no longer covers the table with pink regeneration particles (you still get regeneration).
 - **In the menus, the little Rocco** no longer shows his name and hearts above him.
 - **If he already had an enemy targeted while doing something else** (like drinking mate), he sometimes didn't drop it to go fight.
+- **If you asked for mate with monsters nearby** he said "Let me get to solid ground". Now he says the monsters have to go first.
 
 ---
 
@@ -57,3 +58,4 @@ Cambios desde la 1.6.0.
 - **En el truco, al tomar el mate** ya no te tapan la mesa las partículas rosas de la regeneración (la regeneración sigue igual).
 - **En los menús, el Rocco chiquito** ya no muestra su nombre ni sus corazones encima.
 - **Si ya tenía un enemigo marcado mientras hacía otra cosa** (por ejemplo, tomando mate), a veces no lo dejaba para ir a pelear.
+- **Si le pedías mate con monstruos cerca** te decía "Dejame llegar a tierra firme". Ahora te dice que primero hay que sacar a los bichos.
