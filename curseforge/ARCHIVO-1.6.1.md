@@ -27,6 +27,7 @@ Changes since 1.6.0.
 - **In the menus, the little Rocco** no longer shows his name and hearts above him.
 - **If he already had an enemy targeted while doing something else** (like drinking mate), he sometimes didn't drop it to go fight.
 - **If you asked for mate with monsters nearby** he said "Let me get to solid ground". Now he says the monsters have to go first.
+- **"Parate"** ("stand up", also in English) now gets him up when he's sitting or asleep; before he only understood "levantate".
 
 ---
 
@@ -59,3 +60,4 @@ Cambios desde la 1.6.0.
 - **En los menús, el Rocco chiquito** ya no muestra su nombre ni sus corazones encima.
 - **Si ya tenía un enemigo marcado mientras hacía otra cosa** (por ejemplo, tomando mate), a veces no lo dejaba para ir a pelear.
 - **Si le pedías mate con monstruos cerca** te decía "Dejame llegar a tierra firme". Ahora te dice que primero hay que sacar a los bichos.
+- **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate".

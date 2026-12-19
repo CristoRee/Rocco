@@ -42,7 +42,7 @@ public final class OfflineRocco
     // Sin "sentado" ni "dormido": "estas sentado, levantate" pide lo contrario.
     private static final Pattern SIT = Pattern.compile("\\b(senta|sentate|sentarte|sentar|sentarse|sentame|sientate|sit|sit down)\\b");
     private static final Pattern SLEEP = Pattern.compile("\\b(dormi|dormite|dormir|dormirte|duermete|duerme|siesta|a mimir|sleep|nap)\\b");
-    private static final Pattern WAKE = Pattern.compile("\\b(levanta\\w*|desperta\\w*|despierta\\w*|wake up|arriba)\\b");
+    private static final Pattern WAKE = Pattern.compile("\\b(levanta\\w*|desperta\\w*|despierta\\w*|parate|pararte|ponete de pie|wake up|stand up|arriba)\\b");
     private static final Pattern WAIT = Pattern.compile("\\b(espera\\w*|quedate|quieto|stay|wait)\\b");
 
     // Trabajos. El argumento es el resto de la frase: RoccoActions lo traduce a items.
