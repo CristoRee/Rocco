@@ -106,12 +106,27 @@ export function setHeldItem(player, stack) {
 export const SHOWN_COLA = "rocco:cola_en_mano";
 const holdSeq = new Map();
 
+const tools = new Map();
+const holding = new Set();
+
 /**
- * Lo que Rocco muestra en la mano (la comida que come, lo que regala). Se dibuja en su hueso
- * rightItem y lo mueve la animacion; sin typeId, mano vacia.
+ * Lo que Rocco come, toma o regala: se dibuja en su hueso "held", que mueve la animacion. Sin typeId lo
+ * suelta y vuelve a lo que tenia en la pata.
  */
 export function roccoHolds(rocco, typeId) {
   holdSeq.set(rocco.id, (holdSeq.get(rocco.id) ?? 0) + 1);
+  if (typeId) holding.add(rocco.id);
+  else holding.delete(rocco.id);
+  putInHand(rocco, typeId || tools.get(rocco.id));
+}
+
+/** La herramienta con la que trabaja, agarrada con la pata derecha. */
+export function roccoTool(rocco, typeId) {
+  tools.set(rocco.id, typeId);
+  if (!holding.has(rocco.id)) putInHand(rocco, typeId);
+}
+
+function putInHand(rocco, typeId) {
   // La cola de muestra no sale en el menu creativo, y por eso tampoco la conocen los comandos: va
   // con una tabla de botin.
   const command = typeId === SHOWN_COLA || typeId === "rocco:roco_cola" || typeId === "rocco:roco_cola_half"

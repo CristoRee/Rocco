@@ -1,5 +1,5 @@
 // Guiarte a un lugar, pescar y encantar (GuideErrand, FishErrand y EnchantErrand de Java).
-import { EnchantmentType, ItemStack, world } from "@minecraft/server";
+import { EnchantmentType, ItemStack, system, world } from "@minecraft/server";
 import { data, play, setData, setFace, sound, burst } from "./rocco.js";
 import { dist2, normalize, randInt, safe } from "./util.js";
 import { goTo, halt, lookTo } from "./walk.js";
@@ -71,7 +71,64 @@ export function* guide(rocco, errand, name, goal) {
 // ---------------------------------------------------------------- pescar
 
 const isRod = (id) => id === "minecraft:fishing_rod";
+const WATER = ["minecraft:water", "minecraft:flowing_water"];
+/** Ticks antes de recoger en que el pez muerde, y cuanto antes se ve venir. */
+const BITE_AT = 15;
+const TRAIL_TICKS = 40;
+/** La boya vuela medio segundo y vuelve en seis ticks. Si lo alejaron del agua, vuelve a tirar. */
+const FLIGHT_TICKS = 10;
+const REEL_TICKS = 6;
+const MAX_LINE = 6;
 
+const isWater = (dim, at) => WATER.includes(blockAt(dim, at)?.typeId ?? "");
+
+/** El agua con aire arriba mas cercana; la quieta antes que la que corre. */
+function findWater(rocco) {
+  const dim = rocco.dimension;
+  const all = findBlocks(dim, rocco.location, WATER, 12, 3, 4).filter((at) => blockAt(dim, up(at))?.isAir);
+  return all.find((at) => blockAt(dim, at)?.permutation.getState("liquid_depth") === 0) ?? all[0];
+}
+
+/** Donde queda la punta de su caña: a un costado, un poco adelante y arriba. */
+function rodTip(rocco) {
+  const l = rocco.location;
+  const yaw = (rocco.getRotation().y * Math.PI) / 180;
+  const [side, ahead, high] = ROD_TIP;
+  return {
+    x: l.x - Math.cos(yaw) * side - Math.sin(yaw) * ahead,
+    y: l.y + high,
+    z: l.z - Math.sin(yaw) * side + Math.cos(yaw) * ahead,
+  };
+}
+const ROD_TIP = [0.36, 0.62, 0.66];
+
+/** La boya con su hilo. El dibujo (el vuelo, el vaiven y la vuelta) lo hace el cliente con estas propiedades. */
+class Bobber {
+  constructor(rocco, water) {
+    this.rocco = rocco;
+    this.at = { x: water.x + 0.5 + (Math.random() - 0.5) * 0.5, y: water.y + 0.84, z: water.z + 0.5 + (Math.random() - 0.5) * 0.5 };
+    this.entity = safe("boya", () => rocco.dimension.spawnEntity("rocco:boya", this.at));
+    this.aim();
+  }
+  set(key, value) {
+    safe("boya", () => this.entity?.isValid && this.entity.setProperty("rocco:" + key, value));
+  }
+  /** El hilo va hasta la punta de la caña: cambia cuando el se mueve. */
+  aim() {
+    // Que no se la lleve la corriente.
+    safe("boya", () => this.entity?.isValid && dist2(this.entity.location, this.at) > 0.01 && this.entity.teleport(this.at));
+    const tip = rodTip(this.rocco);
+    for (const k of ["x", "y", "z"]) this.set("tip_" + k, Math.max(-12, Math.min(12, tip[k] - this.at[k])));
+  }
+  remove() {
+    safe("boya", () => this.entity?.isValid && this.entity.remove());
+  }
+}
+
+/**
+ * Pesca con caña en el agua mas cercana: tira, espera a que pique (Atraccion lo acorta, Suerte marina
+ * mejora lo que sale) y saca lo que diga la tabla de pesca del juego (FishErrand de Java).
+ */
 export function* fish(rocco, errand, amount) {
   const dim = rocco.dimension;
   const rod = () => carried(rocco).find((c) => isRod(c.stack.typeId));
@@ -81,55 +138,111 @@ export function* fish(rocco, errand, amount) {
     tell(rocco, "fish_need_rod", {}, "think");
     return;
   }
-  // Agua con aire arriba y, al lado, donde pararse.
-  const water = findBlocks(dim, rocco.location, ["minecraft:water"], 16, 5).find((at) => blockAt(dim, up(at))?.isAir);
-  if (!water) {
-    tell(rocco, "fish_no_water", {}, "bored");
-    return;
-  }
-  if (!(yield* goTo(rocco, water, 3.2))) {
-    tell(rocco, "fish_cant_reach", {}, "sad");
-    return;
-  }
-  const top = { x: water.x + 0.5, y: water.y + 1, z: water.z + 0.5 };
   const haul = [];
-  const wanted = Math.min(16, amount || 3);
-  for (let tries = 0; haul.length < wanted && tries < wanted + 2; tries++) {
-    const tool = rod();
-    if (!tool) break;
-    yield* gesture(rocco, "interact", water, () => noise(rocco, "random.bow", rocco.location, 0.4, 0.5));
-    show(rocco, "minecraft:fishing_rod");
-    const wait = randInt(100, 600);
-    const angle = Math.random() * 2 * Math.PI;
-    const ripple = (away, many, id = "minecraft:water_wake_particle") => {
-      const at = { x: top.x + Math.cos(angle) * away, y: top.y - 0.1, z: top.z + Math.sin(angle) * away };
-      burst(dim, id, at, many, many > 1 ? [0.15, 0, 0.15] : [0, 0, 0]);
-    };
-    ripple(0, 8, "minecraft:water_splash_particle");
-    for (let t = 0; t < wait; t++) {
-      if (t % 20 === 0) lookTo(rocco, top);
-      // Alguna burbujita mientras espera; antes de picar, la estela del pez que se acerca.
-      const left = wait - t;
-      if (left > 30 && t % 25 === 24) ripple(0, 2, "minecraft:basic_bubble_particle");
-      else if (left <= 30 && left % 2 === 0) ripple(left * 0.1, 1);
-      yield;
-    }
-    noise(rocco, "random.splash", top, 0.5);
-    ripple(0, 8);
-    ripple(0, 8, "minecraft:basic_bubble_particle");
-    yield* gesture(rocco, "interact", water, () => {
-      const table = world.getLootTableManager().getLootTable("gameplay/fishing");
-      const loot = table ? world.getLootTableManager().generateLootFromTable(table, tool.stack) ?? [] : [];
-      for (const stack of loot.length ? loot : [new ItemStack("minecraft:cod", 1)]) {
-        haul.push(stack);
-        keep(rocco, stack);
+  const wanted = amount > 0 ? Math.min(32, amount) : 5;
+  let caught = 0;
+  let water;
+  /** @type {Bobber | undefined} */
+  let bobber;
+  try {
+    while (caught < wanted && rod()) {
+      if (!water || !isWater(dim, water)) {
+        water = findWater(rocco);
+        if (!water) {
+          tell(rocco, "fish_no_water", {}, "bored");
+          return;
+        }
       }
-      wear(rocco, tool.slot);
-    });
+      if (!(yield* goTo(rocco, water, 3.2))) {
+        tell(rocco, "fish_cant_reach", {}, "sad");
+        return;
+      }
+      const spot = water;
+      const top = { x: spot.x + 0.5, y: spot.y + 0.89, z: spot.z + 0.5 };
+      const splash = (volume) => {
+        noise(rocco, "random.splash", top, volume, 1 + (Math.random() - Math.random()) * 0.4);
+        burst(dim, "minecraft:water_splash_particle", top, 12, [0.2, 0, 0.2]);
+      };
+      show(rocco, "minecraft:fishing_rod");
+      yield* gesture(rocco, "interact", spot, () => {
+        noise(rocco, "random.bow", rocco.location, 0.5, 0.33 + Math.random() * 0.17);
+        bobber = new Bobber(rocco, spot);
+      });
+      const magic = safe("caña", () => rod()?.stack.getComponent("minecraft:enchantable"));
+      const lure = magic?.getEnchantment("lure")?.level ?? 0;
+      const angle = Math.random() * 2 * Math.PI;
+      // El pez viene nadando hacia la boya; al morder la hunde.
+      const ripple = (away, many, id = "minecraft:water_wake_particle") =>
+        burst(dim, id, { x: top.x + Math.cos(angle) * away, y: top.y, z: top.z + Math.sin(angle) * away }, many, many > 1 ? [0.15, 0, 0.15] : [0, 0, 0]);
+      let again = false;
+      const wait = Math.max(BITE_AT + TRAIL_TICKS, 100 + randInt(0, 499) - lure * 100);
+      for (let t = 0, left = wait; left > 0; t++, left--) {
+        if (t === 0) splash(0.3);
+        if (t % 10 === 0) {
+          // Se seco, se congelo o lo alejaron: recoge y vuelve a tirar.
+          if (!isWater(dim, spot) || dist2(rocco.location, top) > MAX_LINE * MAX_LINE) {
+            again = true;
+            break;
+          }
+          lookTo(rocco, top);
+        }
+        if (t % 4 === 0) bobber?.aim();
+        if (left === BITE_AT) {
+          bobber?.set("bite", true);
+          noise(rocco, "random.splash", top, 0.25, 1 + (Math.random() - Math.random()) * 0.4);
+          ripple(0, 8, "minecraft:basic_bubble_particle");
+          ripple(0, 8);
+        } else if (left > BITE_AT && left <= BITE_AT + TRAIL_TICKS) {
+          if (left % 2 === 0) ripple((left - BITE_AT) * 0.1, 1);
+        } else if (left > BITE_AT && left % 25 === 0) {
+          ripple(0, 2, "minecraft:basic_bubble_particle");
+        }
+        yield;
+      }
+      const line = bobber;
+      if (again) {
+        bobber = undefined;
+        line?.remove();
+        continue;
+      }
+      const tool = rod();
+      if (!tool) break;
+      yield* gesture(rocco, "interact", spot, () => {
+        const loot = catchOf(tool.stack);
+        for (const stack of loot) {
+          haul.push(stack.clone());
+          keep(rocco, stack);
+        }
+        caught++;
+        line?.set("reel", true);
+        noise(rocco, "random.bow", rocco.location, 0.5, 0.33 + Math.random() * 0.17);
+        splash(0.4);
+        const l = rocco.location;
+        for (let i = randInt(1, 6); i > 0; i--) safe("experiencia", () => dim.spawnEntity("minecraft:xp_orb", { x: l.x, y: l.y + 0.5, z: l.z }));
+        wear(rocco, tool.slot);
+        system.runTimeout(() => line?.remove(), REEL_TICKS);
+        // Lo que salio se ve en la mano el resto del tiron (es solo para mostrar: ya esta en la tapa).
+        if (loot.length) show(rocco, loot[0].typeId);
+      });
+      bobber = undefined;
+      yield* rest(6);
+    }
+  } finally {
+    bobber?.remove();
   }
   show(rocco, undefined);
   if (haul.length) tell(rocco, "fish_done", { items: listText(haul) }, "smug");
   else tell(rocco, "fish_nothing", {}, "sad");
+}
+
+/** Lo que sale con esa caña, segun la tabla de pesca del juego. */
+function catchOf(rod) {
+  const tables = world.getLootTableManager();
+  const loot = safe("pesca", () => {
+    const table = tables.getLootTable("gameplay/fishing");
+    return table && tables.generateLootFromTable(table, rod);
+  });
+  return loot?.length ? [...loot] : [new ItemStack("minecraft:cod", 1)];
 }
 
 // ---------------------------------------------------------------- encantar

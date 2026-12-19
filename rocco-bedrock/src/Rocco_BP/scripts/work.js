@@ -58,9 +58,10 @@ export function workOrder(rocco, text) {
   if (P.PICKUP.test(text)) return act("pickup_ack", "smug", "juntar");
   // La parrilla, las tortas y el truco van antes que el horno y que fabricar ("hace un asado").
   if (P.TORTAS.test(text)) return act("", "happy", "tortas_fritas");
-  if (P.ASADO.test(text)) return act("", "happy", "asado");
+  // Si nombra el horno, va al horno ("cocina la carne en el horno").
+  if (P.ASADO.test(text) && !P.OVEN.test(text)) return act("", "happy", "asado");
   if (P.TRUCO.test(text)) return act("", "cheer", "jugar_truco");
-  if ((m = P.COOK.exec(text))) return act("cook_ack", "happy", "cocinar", m[2].trim());
+  if ((m = P.COOK.exec(text))) return act("cook_ack", "happy", "cocinar", m[2].replace(P.OVEN, " ").trim());
   if ((m = P.TAKE.exec(text)) && named(m[2])) return act("fetch_ack", "happy", "agarrar", m[2].trim());
   if ((m = P.STORE.exec(text))) {
     const rest = m[3];

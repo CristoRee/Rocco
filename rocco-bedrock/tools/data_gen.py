@@ -260,6 +260,22 @@ def marker_entity(n):
     }
 
 
+def bobber_entity():
+    """La boya de cuando pesca (chores_misc.js). 'tip' es donde esta la punta de la caña, desde la boya."""
+    tip = {"type": "float", "range": [-12.0, 12.0], "default": 0.0, "client_sync": True}
+    flag = {"type": "bool", "default": False, "client_sync": True}
+    out = marker_entity(0)
+    entity = out["minecraft:entity"]
+    entity["description"] = {
+        "identifier": "rocco:boya", "is_spawnable": False, "is_summonable": True,
+        "properties": {"rocco:tip_x": tip, "rocco:tip_y": tip, "rocco:tip_z": tip, "rocco:bite": flag, "rocco:reel": flag},
+    }
+    entity["components"]["minecraft:type_family"] = {"family": ["rocco_furniture"]}
+    # Sin fisica no se la lleva la corriente.
+    del entity["components"]["minecraft:physics"]
+    return out
+
+
 def card_entity():
     return {
         "format_version": "1.21.40",
@@ -455,6 +471,7 @@ def write_all(bp, rp, java_main, java_assets, write_json):
     write_json(os.path.join(bp, "entities", "truco_mesa.json"), furniture_entity("truco_mesa", False), pretty=True)
     write_json(os.path.join(bp, "entities", "truco_silla.json"), furniture_entity("truco_silla", True), pretty=True)
     write_json(os.path.join(bp, "entities", "truco_carta.json"), card_entity(), pretty=True)
+    write_json(os.path.join(bp, "entities", "boya.json"), bobber_entity(), pretty=True)
     for n in range(4):
         write_json(os.path.join(bp, "entities", "meta_%d.json" % n), marker_entity(n), pretty=True)
     for name, data in items().items():

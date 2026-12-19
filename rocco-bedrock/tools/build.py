@@ -70,13 +70,16 @@ def build_geometry():
     for bone in [b for b in model["bones"] if b["name"] in rocco_data.LOCATORS]:
         model["bones"].append({"name": "up_" + bone["name"], "parent": bone["name"], "pivot": list(bone["pivot"]),
                                "locators": {bone["name"]: list(bone["pivot"])}})
-    # Lo que Rocco tiene en la mano (la comida que come, lo que regala) lo dibuja Bedrock en el hueso
-    # "rightItem". Va adentro de "held", que es el que mueven y achican las animaciones (en Java se
-    # dibuja ahi mismo). "rocco_item" lo acomoda: derecho, de frente y del tamaño de su patita.
-    held = next(b for b in model["bones"] if b["name"] == "held")
-    model["bones"].append({"name": "rocco_item", "parent": "held", "pivot": list(held["pivot"])})
-    model["bones"].append({"name": "rightItem", "parent": "rocco_item", "pivot": list(held["pivot"])})
-    names |= {"rocco_item", "rightItem"}
+    # Lo que Rocco tiene en la mano lo dibuja Bedrock en el hueso "rightItem". La herramienta cuelga de su
+    # brazo; la comida y el regalo van en "held", que es el que mueven y achican las animaciones (en Java,
+    # item_right y held). Un hueso no puede cambiar de padre: de eso se ocupa held_geometry().
+    # "rocco_tool" y "rocco_item" los acomodan al tamaño de su patita (client_gen.held_item_animation).
+    for adjust, parent in (("rocco_tool", "item_right"), ("rocco_item", "held")):
+        pivot = next(b for b in model["bones"] if b["name"] == parent)["pivot"]
+        model["bones"].append({"name": adjust, "parent": parent, "pivot": list(pivot)})
+        names.add(adjust)
+    model["bones"].append({"name": "rightItem", "parent": "rocco_tool", "pivot": list(model["bones"][-2]["pivot"])})
+    names.add("rightItem")
     missing = [n for n in rocco_data.LOCATORS if n not in names]
     if missing:
         raise SystemExit("faltan huesos localizadores en el modelo: " + ", ".join(missing))
@@ -111,6 +114,17 @@ def clean_geometry():
         total[1] += adjusted
         write_json(path, geo)
     print("modelos: %d caras transparentes sacadas, %d ajustadas" % tuple(total))
+
+
+def held_geometry():
+    """El mismo modelo con lo que tiene en la mano colgado de "held": se usa mientras come, toma o regala."""
+    folder = os.path.join(RP, "models", "entity")
+    geo = read_json(os.path.join(folder, "rocco.geo.json"))
+    model = geo["minecraft:geometry"][0]
+    model["description"]["identifier"] = "geometry.rocco.comiendo"
+    bones = {b["name"]: b for b in model["bones"]}
+    bones["rightItem"].update(parent="rocco_item", pivot=list(bones["rocco_item"]["pivot"]))
+    write_json(os.path.join(folder, "rocco_comiendo.geo.json"), geo)
 
 
 # ---------------------------------------------------------------- animaciones
@@ -441,6 +455,7 @@ def main():
     import item_gen
     item_gen.write_all(ASSETS, RP, read_json, write_json)
     clean_geometry()
+    held_geometry()
     import portrait
     import ui_gen
     ui_gen.write_all(RP, write_json)

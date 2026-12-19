@@ -36,7 +36,7 @@ def check(rp, bp):
             if s.startswith("rocco.") and s.count(".") == 1 and s not in sounds:
                 problems.append("%s: sonido %s no existe" % (file, s))
         for p in set(re.findall(r'"rocco:([a-z_]+)"', text)):
-            if p in particles or p in ("rocco", "truco_mesa", "truco_silla", "truco_carta", "mate", "roco_cola", "roco_cola_half",
+            if p in particles or p in ("rocco", "truco_mesa", "truco_silla", "truco_carta", "boya", "mate", "roco_cola", "roco_cola_half",
                                        "roco_cola_empty", "botella_rota", "torta_frita", "asado_de_tira", "bondiola_asada",
                                        "costillitas_de_cordero", "semillita", "flor_amistad"):
                 continue

@@ -132,6 +132,7 @@ export class Entity {
       this.components["minecraft:rideable"] = { addRider: (e) => { riders.push(e); return true; }, ejectRiders: () => { riders.length = 0; }, riders };
     }
     if (typeId === "rocco:truco_mesa") this.props["rocco:size"] = 0;
+    if (typeId === "rocco:boya") Object.assign(this.props, { "rocco:tip_x": 0, "rocco:tip_y": 0, "rocco:tip_z": 0, "rocco:bite": false, "rocco:reel": false });
     if (typeId === "rocco:truco_carta") this.props["rocco:card"] = 40;
   }
   runCommand(cmd) {

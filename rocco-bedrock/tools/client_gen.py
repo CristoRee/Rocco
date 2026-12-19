@@ -12,6 +12,8 @@
 import json
 import os
 
+from PIL import Image
+
 import rocco_data
 
 GROUPS = [
@@ -280,16 +282,17 @@ def client_entity(anim_names, particles, sounds, index):
                 # Dibuja lo que tiene en la mano (la comida, lo que regala) en el hueso rightItem.
                 "enable_attachables": True,
                 "textures": textures,
-                "geometry": {"default": "geometry.rocco.entity"},
+                "geometry": {"default": "geometry.rocco.entity", "comiendo": "geometry.rocco.comiendo"},
                 "animations": anims,
                 "scripts": {
-                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;", "v.hands_free = 1;"],
+                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;", "v.hands_free = 1;", "v.holding = 0;"],
                     "pre_animation": [
                         "v.a = q.property('rocco:anim');",
                         "v.face_shown = v.tface >= 0 ? v.tface : q.property('rocco:face');",
                         "v.moving = q.ground_speed > 0.3 ? 1 : 0;",
                         "v.hands_free = !(q.property('rocco:plant') || q.property('rocco:mate') || %s);"
                         % playing(index, HANDS_BUSY),
+                        "v.holding = %s;" % playing(index, HELD_ANIMS),
                     ],
                     "animate": [
                         "ctrl_main",
@@ -307,10 +310,14 @@ def client_entity(anim_names, particles, sounds, index):
     }
 
 
+# Mientras come, toma o regala, lo de la mano cuelga de otro hueso (build.held_geometry).
+BODY = "v.holding ? Geometry.comiendo : Geometry.default"
+
+
 def render_controllers(kids, ranges, index):
     rc = {
         "controller.render.rocco.body": {
-            "geometry": "Geometry.default",
+            "geometry": BODY,
             "materials": [{"*": "Material.default"}],
             "textures": ["Texture.default"],
             "part_visibility": body_visibility(kids, ranges, index),
@@ -320,21 +327,21 @@ def render_controllers(kids, ranges, index):
         arr = ["Texture.armor_" + m for m in ARMOR_MATERIALS]
         rc["controller.render.rocco.armor_" + slot] = {
             "arrays": {"textures": {"Array.armor": arr}},
-            "geometry": "Geometry.default",
+            "geometry": BODY,
             "materials": [{"*": "Material.gear"}],
             "textures": ["Array.armor[math.max(0, q.property('rocco:armor_%s') - 1)]" % slot],
             "part_visibility": gear_visibility(kids, set(bones)),
         }
     rc["controller.render.rocco.weapon"] = {
         "arrays": {"textures": {"Array.weapon": ["Texture.weapon_" + m for m in WEAPON_MATERIALS]}},
-        "geometry": "Geometry.default",
+        "geometry": BODY,
         "materials": [{"*": "Material.gear"}],
         "textures": ["Array.weapon[q.property('rocco:weapon_mat')]"],
         "part_visibility": gear_visibility(kids, set()) + [
             {b: "q.property('rocco:weapon') == %d" % (i + 1)} for i, b in enumerate(WEAPON_KINDS)],
     }
     rc["controller.render.rocco.shield"] = {
-        "geometry": "Geometry.default",
+        "geometry": BODY,
         "materials": [{"*": "Material.gear"}],
         "textures": ["Texture.weapon_special"],
         "part_visibility": gear_visibility(kids, set()) + [{"weapon_shield": "1"}] + [
@@ -388,6 +395,64 @@ def card_client(write_json, rp):
     }}
 
 
+LINE_STEPS = 10
+
+
+def bobber_client(write_json, rp):
+    """La boya del juego con su hilo (RoccoFishingLine de Java): el hilo son tramitos que cuelgan hasta la caña."""
+    bones = [{"name": "hilo%d" % i, "pivot": [0, 0, 0], "cubes": [
+        {"origin": [-0.07, -0.07, -16], "size": [0.14, 0.14, 16],
+         "uv": {side: {"uv": [0, 0], "uv_size": [1, 1]} for side in ("north", "south", "east", "west", "up", "down")}}]} for i in range(LINE_STEPS)]
+    write_json(os.path.join(rp, "models", "entity", "rocco_hilo.geo.json"), {
+        "format_version": "1.12.0", "minecraft:geometry": [{
+            "description": {"identifier": "geometry.rocco.hilo", "texture_width": 64, "texture_height": 64,
+                            "visible_bounds_width": 16, "visible_bounds_height": 16, "visible_bounds_offset": [0, 0, 0]},
+            "bones": bones}]}, pretty=True)
+    Image.new("RGBA", (64, 64), (0, 0, 0, 255)).save(os.path.join(rp, "textures", "entity", "rocco", "hilo.png"))
+    before = [
+        # Vuela medio segundo en parabola desde la punta de la caña...
+        "v.k = math.min(1, q.life_time * 2);",
+        "v.r = q.property('rocco:reel') ? math.min(1, (v.r ?? 0) + q.delta_time / 0.3) : 0;",
+        "v.tx = q.property('rocco:tip_x'); v.ty = q.property('rocco:tip_y'); v.tz = q.property('rocco:tip_z');",
+        "v.far = math.sqrt(v.tx * v.tx + v.ty * v.ty + v.tz * v.tz);",
+        # ... flota con un vaiven (al morder se hunde) ...
+        "v.bob = v.k < 1 ? math.sin(v.k * 180) * (0.6 + v.far * 0.15) : (q.property('rocco:bite') ? -0.28 + math.sin(q.life_time * 1031) * 0.05 : math.sin(q.life_time * 229) * 0.035);",
+        # ... y vuelve con un saltito.
+        "v.back = math.max(1 - v.k, v.r);",
+        "v.bx = v.tx * v.back; v.bz = v.tz * v.back;",
+        "v.by = v.ty * v.back + v.bob * (1 - v.r) + math.sin(v.r * 180) * 0.4;",
+        # El hilo: recto en el plano y colgando como una cuerda floja en altura.
+        "v.dx = v.tx - v.bx; v.dy = v.ty - v.by - 0.2; v.dz = v.tz - v.bz;",
+        "v.flat = math.max(0.001, math.sqrt(v.dx * v.dx + v.dz * v.dz));",
+        "v.turn = -math.atan2(v.dx, v.dz);",
+    ]
+    hang = lambda t: (t * t + t) / 2
+    anim = {"body": {"position": ["v.bx * 16", "v.by * 16", "-v.bz * 16"]}}
+    for i in range(LINE_STEPS):
+        a, b = i / LINE_STEPS, (i + 1) / LINE_STEPS
+        rise = "v.dy * %.5f" % (hang(b) - hang(a))
+        run = "v.flat * %.5f" % (b - a)
+        anim["hilo%d" % i] = {
+            "position": ["(v.bx + v.dx * %.5f) * 16" % a, "(v.by + 0.2 + v.dy * %.5f) * 16" % hang(a), "-(v.bz + v.dz * %.5f) * 16" % a],
+            "rotation": ["-math.atan2(%s, %s)" % (rise, run), "v.turn", 0],
+            "scale": [1, 1, "math.sqrt(math.pow(%s, 2) + math.pow(%s, 2))" % (rise, run)],
+        }
+    write_json(os.path.join(rp, "animations", "rocco_boya.animation.json"), {
+        "format_version": "1.8.0", "animations": {"animation.rocco_boya.pesca": {"loop": True, "bones": anim}}}, pretty=True)
+    write_json(os.path.join(rp, "entity", "boya.entity.json"), {
+        "format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": "rocco:boya", "materials": {"default": "entity_alphatest"},
+            # La boya es la del juego (no viaja en el paquete); el hilo es nuestro.
+            "textures": {"default": "textures/entity/fishhook", "hilo": "textures/entity/rocco/hilo"},
+            "geometry": {"default": "geometry.fishing_hook", "hilo": "geometry.rocco.hilo"},
+            "animations": {"pesca": "animation.rocco_boya.pesca"},
+            "scripts": {"initialize": ["v.r = 0;"], "pre_animation": before, "animate": ["pesca"]},
+            "render_controllers": ["controller.render.rocco.boya", "controller.render.rocco.hilo"]}}}, pretty=True)
+    return {"controller.render.rocco." + name: {
+        "geometry": "Geometry." + key, "materials": [{"*": "Material.default"}], "textures": ["Texture." + key],
+    } for name, key in (("boya", "default"), ("hilo", "hilo"))}
+
+
 def furniture(write_json, rp):
     for name, anims in (("truco_mesa", ["aparecer"]), ("truco_silla", ["aparecer"])):
         extra = json.load(open(os.path.join(rp, "animations", name + ".animation.json"), encoding="utf-8"))
@@ -431,6 +496,7 @@ def furniture(write_json, rp):
                 "geometry": {"default": "geometry.rocco.meta"},
                 "render_controllers": ["controller.render.default"]}}}, pretty=True)
     controllers.update(card_client(write_json, rp))
+    controllers.update(bobber_client(write_json, rp))
     write_json(os.path.join(rp, "render_controllers", "rocco_furniture.render_controllers.json"), {
         "format_version": "1.10.0", "render_controllers": controllers}, pretty=True)
 
@@ -444,6 +510,9 @@ def anim_lengths(rp):
 # de frente y a 0,34 de su tamaño en el hueso held (RoccoRenderer, HELD_ITEM_SCALE). Ajustado mirando el juego.
 HELD_ITEM = {"position": [-2.5, -1.5, 0], "rotation": [-90, 0, 0], "scale": 0.34}
 
+# La herramienta, agarrada como la agarra el jugador pero del tamaño de su patita (ITEM_POSE de Java).
+TOOL = {"position": [0, 2, 0], "rotation": [-15, 0, 0], "scale": 0.6}
+
 
 # Solo se ve en las animaciones que lo usan (como en Java): fuera de ellas el hueso held queda quieto
 # y lo que tuviera en la mano asomaria al costado hasta que el script lo saca.
@@ -452,7 +521,9 @@ HELD_ANIMS = ("food_eat", "potion_drink", "give_", "truco_call_flor")
 
 def held_item_animation(index):
     scale = "(%s) ? %s : 0" % (playing(index, HELD_ANIMS), HELD_ITEM["scale"])
-    bones = {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"], "scale": scale}}
+    bones = {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"], "scale": scale},
+             "rocco_tool": {"position": TOOL["position"], "rotation": TOOL["rotation"],
+                            "scale": "v.hands_free ? %s : 0" % TOOL["scale"]}}
     bones.update(upright_bones())
     return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {"loop": True, "bones": bones}}}
 

@@ -8,7 +8,7 @@ import { ARMOR_MATERIALS, WEAPON_KINDS, WEAPON_MATERIALS } from "./gen/anims.js"
 import { rt, play, say, setFace, data, setData, json, setJson, owner, ownerId, state, setState, sound, particle, cutAnim } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, choice, safe } from "./util.js";
-import { giveToPlayer } from "./items.js";
+import { giveToPlayer, roccoTool } from "./items.js";
 import { clearTask, showOff, stopAll } from "./activities.js";
 import { closeLid } from "./lid.js";
 import { pauseErrand } from "./errand.js";
@@ -73,11 +73,19 @@ export function showGear(rocco) {
       const index = mat ? ARMOR_MATERIALS.indexOf(mat) + 1 : 0;
       rocco.setProperty("rocco:armor_" + slot, Math.max(0, index));
     }
-    const look = weaponLook(g.main);
-    rocco.setProperty("rocco:weapon", look ? WEAPON_KINDS.indexOf(look.kind) + 1 : 0);
-    rocco.setProperty("rocco:weapon_mat", look ? Math.max(0, WEAPON_MATERIALS.indexOf(look.mat)) : 0);
     rocco.setProperty("rocco:shield", g.off === "minecraft:shield");
   });
+  if (!rt(rocco).showing) showInHand(rocco, g.main);
+}
+
+/** En la pata: las armas (tambien el hacha con la que tala) con su modelo 3D, y lo demas como item. */
+export function showInHand(rocco, typeId) {
+  const look = weaponLook(typeId);
+  safe("arma", () => {
+    rocco.setProperty("rocco:weapon", look ? WEAPON_KINDS.indexOf(look.kind) + 1 : 0);
+    rocco.setProperty("rocco:weapon_mat", look ? Math.max(0, WEAPON_MATERIALS.indexOf(look.mat)) : 0);
+  });
+  roccoTool(rocco, look ? undefined : typeId);
 }
 
 /** Lo que no entra en el nombre del item: desgaste, encantamientos, nombre y color. */

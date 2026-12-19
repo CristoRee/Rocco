@@ -5,8 +5,7 @@ import { line } from "./offline.js";
 import { now, playerById, safe } from "./util.js";
 import { makeRoom, standUp } from "./activities.js";
 import { beginWalk, endWalk, halt, lookTo, restoreGoals } from "./walk.js";
-import { roccoHolds } from "./items.js";
-import { showGear } from "./combat.js";
+import { showGear, showInHand } from "./combat.js";
 import { settle } from "./bag.js";
 
 const FIGHT_PAUSE = 120;
@@ -98,8 +97,7 @@ export function show(rocco, typeId) {
   const r = rt(rocco);
   if ((r.showing ?? undefined) === typeId || !rocco.isValid) return;
   r.showing = typeId;
-  roccoHolds(rocco, typeId);
-  if (typeId) safe("arma", () => rocco.setProperty("rocco:weapon", 0));
+  if (typeId) showInHand(rocco, typeId);
   else showGear(rocco);
 }
 
