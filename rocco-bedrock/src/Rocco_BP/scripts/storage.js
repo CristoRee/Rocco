@@ -1,6 +1,6 @@
 // Cofres, barriles y cajas de shulker de alrededor, y de que tipo es cada cosa (Storage e ItemCategory
 // de Java). Un cofre doble cuenta una sola vez.
-import { BlockVolume } from "@minecraft/server";
+import { BlockTypes, BlockVolume } from "@minecraft/server";
 import { dist2, safe } from "./util.js";
 import { contents } from "./bag.js";
 import { isFood } from "./items.js";
@@ -9,6 +9,12 @@ export const SEARCH_RADIUS = 32;
 const COLORS = ["undyed", "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray",
   "cyan", "purple", "blue", "brown", "green", "red", "black"];
 const CHESTS = ["minecraft:chest", "minecraft:trapped_chest"];
+/** Un solo nombre que el juego no conozca (cambian de version en version) y no encuentra ninguno. */
+const exists = new Map();
+function isBlock(id) {
+  if (!exists.has(id)) exists.set(id, !!safe("bloque", () => BlockTypes.get(id)));
+  return exists.get(id);
+}
 export const STORAGE = [...CHESTS, "minecraft:barrel", ...COLORS.map((c) => "minecraft:" + c + "_shulker_box")];
 
 /**
@@ -22,12 +28,14 @@ export function findBlocks(dimension, center, types, radius, height, down = heig
   const y2 = Math.min(range.max - 1, c.y + height);
   const step = Math.max(4, Math.floor(Math.sqrt(30000 / (y2 - y1 + 1))));
   const out = [];
+  const includeTypes = types.filter(isBlock);
+  if (!includeTypes.length) return out;
   for (let x = c.x - radius; x <= c.x + radius; x += step) {
     for (let z = c.z - radius; z <= c.z + radius; z += step) {
       const volume = new BlockVolume(
         { x, y: y1, z },
         { x: Math.min(x + step - 1, c.x + radius), y: y2, z: Math.min(z + step - 1, c.z + radius) });
-      const found = safe("buscar bloques", () => dimension.getBlocks(volume, { includeTypes: types }, true));
+      const found = safe("buscar bloques", () => dimension.getBlocks(volume, { includeTypes }, true));
       if (!found) continue;
       for (const at of found.getBlockLocationIterator()) out.push({ x: at.x, y: at.y, z: at.z });
     }

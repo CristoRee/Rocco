@@ -1,5 +1,6 @@
 // Pelear por orden, comer, tomar pociones, ponerse lo mejor que lleva y abrir puertas
 // (RoccoActions de Java: attack, eat, drinkPotion, equip y open).
+import { ItemStack } from "@minecraft/server";
 import { play, rt, say, setFace, sound, ownerId } from "./rocco.js";
 import { dist2, now, safe } from "./util.js";
 import { line } from "./offline.js";
@@ -7,6 +8,7 @@ import { goTo, lookTo, halt } from "./walk.js";
 import { gesture, rest, show, tell } from "./errand.js";
 import { carried, count, keep, take } from "./bag.js";
 import { inventoryOf, isFood } from "./items.js";
+import { BAD_FOOD, consumeAnim, consumed, potionOf } from "./consume.js";
 import { armorValue, attackAnim, equipFrom, gear, gearSlot, weaponDamage } from "./combat.js";
 import { entityIn, itemText } from "./names.js";
 import { blockAt, findBlocks } from "./storage.js";
@@ -132,23 +134,17 @@ export function* attack(rocco, errand, text) {
 
 const BEST = ["golden_carrot", "cooked_beef", "cooked_porkchop", "asado_de_tira", "bondiola_asada", "costillitas_de_cordero", "cooked_mutton", "cooked_salmon",
   "baked_potato", "bread", "cooked_chicken", "cooked_rabbit", "cooked_cod", "torta_frita", "carrot", "apple"];
-const BAD = /rotten|spider_eye|poisonous|pufferfish|chorus/;
 const GOLDEN = /golden_apple$/;
-
-function heal(rocco, amount) {
-  const health = rocco.getComponent("minecraft:health");
-  if (health) safe("curar", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + amount)));
-}
 
 function ownFood(rocco, ask) {
   const food = carried(rocco).filter((c) => isFood(c.stack) && !/mate/.test(c.stack.typeId));
   if (ask.found) return food.find((c) => ask.test(c.stack.typeId))?.stack.typeId;
   const rank = (id) => { const i = BEST.indexOf(id.split(":")[1]); return i < 0 ? 50 : i; };
-  return food.map((c) => c.stack.typeId).filter((id) => !BAD.test(id) && !GOLDEN.test(id)).sort((a, b) => rank(a) - rank(b))[0];
+  return food.map((c) => c.stack.typeId).filter((id) => !BAD_FOOD.test(id) && !GOLDEN.test(id)).sort((a, b) => rank(a) - rank(b))[0];
 }
 
 function* chew(rocco, id) {
-  const bad = BAD.test(id);
+  const bad = BAD_FOOD.test(id);
   halt(rocco);
   show(rocco, id);
   setFace(rocco, bad ? "sad" : "bliss", 70);
@@ -157,7 +153,7 @@ function* chew(rocco, id) {
   sound(rocco, "rocco.chew", 0.8);
   yield* rest(Math.max(4, ticks - 12));
   show(rocco, undefined);
-  if (!bad) heal(rocco, 6);
+  consumed(rocco, new ItemStack(id, 1));
 }
 
 /** Se los traga enteros (la animacion abre la tapa y se los come). */
@@ -222,19 +218,8 @@ export function* eat(rocco, errand, text, ask) {
 // ---------------------------------------------------------------- pociones
 
 /** Que hace cada una en el: [vida que le da, efecto, ticks]. Las que no estan, no las toma. */
-function potionOf(stack) {
-  if (stack.typeId !== "minecraft:potion") return undefined;
-  const id = String(safe("pocion", () => stack.getComponent("minecraft:potion")?.potionEffectType?.id) ?? "").toLowerCase();
-  if (/heal/.test(id) && !/harm/.test(id)) return { kind: "heal", hp: /strong/.test(id) ? 8 : 4 };
-  if (/regen/.test(id)) return { kind: "regen", effect: "regeneration", ticks: 900 };
-  if (/fire/.test(id)) return { kind: "fire", effect: "fire_resistance", ticks: 3600 };
-  if (/strength/.test(id)) return { kind: "strength", effect: "strength", ticks: 3600 };
-  if (/swift|speed/.test(id)) return { kind: "speed", effect: "speed", ticks: 3600 };
-  return undefined;
-}
-
 export function* drinkPotion(rocco, errand, text) {
-  const all = carried(rocco).map((c) => ({ ...c, potion: potionOf(c.stack) })).filter((c) => c.potion);
+  const all = carried(rocco).map((c) => ({ ...c, potion: potionOf(c.stack) })).filter((c) => c.potion && !c.potion.bad);
   const named = /\b(cura\w*|vida|salud|heal\w*)\b/.test(text) ? "heal" : /\bregen\w*\b/.test(text) ? "regen" : /\b(fuego|lava)\b/.test(text) ? "fire"
     : /\bfuerza\b/.test(text) ? "strength" : /\b(velocidad|rapidez)\b/.test(text) ? "speed" : undefined;
   const health = rocco.getComponent("minecraft:health");
@@ -248,10 +233,9 @@ export function* drinkPotion(rocco, errand, text) {
   inventoryOf(rocco).setItem(pick.slot, undefined);
   halt(rocco);
   show(rocco, "minecraft:potion");
-  const ticks = play(rocco, "potion_drink");
+  const ticks = play(rocco, consumeAnim(pick.stack));
   yield* rest(30);
-  if (pick.potion.hp) heal(rocco, pick.potion.hp);
-  else safe("efecto", () => rocco.addEffect(pick.potion.effect, pick.potion.ticks, { amplifier: 0 }));
+  consumed(rocco, pick.stack);
   yield* rest(Math.max(2, ticks - 30));
   show(rocco, undefined);
 }

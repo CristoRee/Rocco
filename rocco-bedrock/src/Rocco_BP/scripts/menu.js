@@ -175,7 +175,10 @@ function gearIcon(id) {
   if (!id) return undefined;
   if (id.startsWith("rocco:")) return "textures/items/rocco/" + id.slice(6);
   const name = id.slice(10);
-  const odd = { trident: "trident", bow: "bow_standby", crossbow: "crossbow_standby", shield: "shield", turtle_helmet: "turtle_helmet" }[name];
+  // El escudo y el cuero del juego no sirven de icono (un modelo y unos grises para teñir): van los nuestros.
+  if (name === "shield") return "textures/ui/rocco/escudo";
+  if (name.startsWith("leather_")) return "textures/ui/rocco/cuero_" + gearSlot(id);
+  const odd = { trident: "trident", bow: "bow_standby", crossbow: "crossbow_standby", turtle_helmet: "turtle_helmet" }[name];
   return "textures/items/" + (odd ?? name.replace("golden_", "gold_").replace("wooden_", "wood_"));
 }
 
@@ -197,7 +200,8 @@ function gearForm(rocco, player) {
   const yours = listItems(inv).filter(({ stack }) => gearSlot(stack.typeId) || stack.typeId.startsWith("rocco:mochila_")).slice(0, 14);
   const form = new ActionFormData().title(GEAR + displayName(rocco)).body(headerText(rocco));
   const wornButton = (slot, id) => form.button(
-    { rawtext: [{ translate: "rocco.gear." + slot }, { text: ": " + (id ? "§f" : "§7") }, id ? itemName(new ItemStack(id, 1)) : { text: "-" }] },
+    // Con algo puesto alcanza con el nombre: el dibujo ya dice que lugar es, y las dos cosas no entran.
+    { rawtext: id ? [itemName(new ItemStack(id, 1))] : [{ translate: "rocco.gear." + slot }, { text: ": §7-" }] },
     gearIcon(id) ?? (SLOT_ICON[slot] ? "textures/ui/empty_armor_slot_" + SLOT_ICON[slot] : undefined));
   for (const slot of GEAR_ORDER) wornButton(slot, g[slot]);
   wornButton("pack", pack ? "rocco:mochila_" + pack : undefined);
@@ -248,7 +252,7 @@ function bagForm(rocco, player) {
   const form = new ActionFormData().title({ translate: "rocco.menu.inventory" }).body({ translate: "rocco.bag.body" });
   perPage.forEach((used, i) => {
     const size = Math.min(PAGE, capacity(rocco) - i * PAGE);
-    form.button({ rawtext: [{ translate: i ? "rocco.bag.page" : "rocco.bag.head", with: [String(i + 1)] }, { text: "\n§8" + used + "/" + size }] },
+    form.button({ rawtext: [{ translate: i ? "rocco.bag.page" : "rocco.bag.head", with: [String(i + 1)] }, { text: "\n" + used + "/" + size }] },
       i ? "textures/items/rocco/mochila_" + data(rocco, "pack", 0) : "textures/blocks/chest_front");
   });
   form.show(player).then((res) => {

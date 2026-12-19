@@ -9,13 +9,14 @@ import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn
 import { openMenu, equipBackpack } from "./menu.js";
 import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
 import { onRoccoHit, onRoccoHurt, onDied, rise } from "./combat.js";
+import { consumeAnim, consumed, isBad, isConsumable } from "./consume.js";
 import { eatFood, busy, stopAll } from "./activities.js";
 import { openLid } from "./lid.js";
 import { drankCola } from "./burp.js";
 import { touchShare, sippedMate } from "./share.js";
 import { touchCooking } from "./cooking.js";
 import { trucoOf, trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
-import { heldItem, setHeldItem, isFood, MATES, sipMate } from "./items.js";
+import { heldItem, setHeldItem, MATES, sipMate } from "./items.js";
 
 // ---------------------------------------------------------------- comandos
 
@@ -148,7 +149,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 function opensChest(rocco, player, held) {
   if (state(rocco) !== "active" || player.isSneaking) return false;
   if (ownerId(rocco) && ownerId(rocco) !== player.id) return false;
-  if (held && (held.typeId.startsWith("rocco:mochila_") || (!MATES.includes(held.typeId) && isFood(held)))) return false;
+  if (held && (held.typeId.startsWith("rocco:mochila_") || isConsumable(held))) return false;
   return !busy(rocco) || rt(rocco).lid?.step === "open";
 }
 
@@ -208,7 +209,7 @@ function interact(rocco, player) {
     }
     // Comida: deja lo liviano que estuviera haciendo (bailar, un mate solo, una cola) y come.
     // En una escena larga o mientras te ceba mate, no: ahi se abre el menu.
-    if (!MATES.includes(held.typeId) && isFood(held) && canStopForFood(rocco)) {
+    if (isConsumable(held) && canStopForFood(rocco)) {
       if (busy(rocco)) stopAll(rocco);
       feed(rocco, player, held);
       return;
@@ -230,18 +231,21 @@ function canStopForFood(rocco) {
 }
 
 function feed(rocco, player, held) {
-  const bad = /rotten|spider_eye|poisonous|pufferfish|chorus/.test(held.typeId);
+  const bad = isBad(held);
+  const one = held.clone();
   if (held.amount <= 1) setHeldItem(player, undefined);
   else {
     held.amount -= 1;
     setHeldItem(player, held);
   }
-  eatFood(rocco, bad, held.typeId);
-  sound(rocco, "rocco.chew", 0.8);
-  const health = rocco.getComponent("minecraft:health");
-  if (health && !bad) safe("curar", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + 6)));
+  const anim = consumeAnim(one);
+  eatFood(rocco, bad, one.typeId, anim);
+  if (anim.startsWith("food")) sound(rocco, "rocco.chew", 0.8);
   system.runTimeout(() => {
-    if (rocco.isValid) say(rocco, line("eat"), bad ? "sad" : "bliss");
+    if (!rocco.isValid) return;
+    one.amount = 1;
+    consumed(rocco, one);
+    if (anim.startsWith("food")) say(rocco, line("eat"), bad ? "sad" : "bliss");
   }, 30);
 }
 

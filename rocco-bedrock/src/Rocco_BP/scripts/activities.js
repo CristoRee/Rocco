@@ -173,8 +173,8 @@ export function wave(rocco) {
   return oneShot(rocco, "wave", "wave", "happy");
 }
 
-export function eatFood(rocco, bad, typeId) {
-  const ok = oneShot(rocco, bad ? "food_eat_bad" : "food_eat", "eat", bad ? "sad" : "bliss");
+export function eatFood(rocco, bad, typeId, anim = bad ? "food_eat_bad" : "food_eat") {
+  const ok = oneShot(rocco, anim, "eat", bad ? "sad" : "bliss");
   if (ok && typeId) holdWhile(rocco, typeId);
   return ok;
 }

@@ -32,6 +32,7 @@ const NOT_ITEMS = /^minecraft:(reeds|carrots|potatoes|\w+ \w+)$/;
 const ITEMS = new Set(("iron_ingot gold_ingot copper_ingot diamond coal charcoal stick torch oak_planks birch_planks oak_log birch_log wheat wheat_seeds carrot potato bread beef cooked_beef " +
   "bone dirt cobblestone chest furnace crafting_table door arrow bow iron_helmet iron_pickaxe wooden_pickaxe stone_pickaxe diamond_pickaxe iron_axe stone_hoe shears white_wool red_wool egg feather leather cod fishing_rod string oak_sapling").split(" "));
 export const ItemTypes = { get: (id) => (!NOT_ITEMS.test(id) && ITEMS.has(id.replace("minecraft:", "")) ? { id } : undefined) };
+export const BlockTypes = { get: (id) => ({ id }) };
 
 const DURABLE = /_(pickaxe|axe|shovel|hoe|sword|helmet|chestplate|leggings|boots)$|:(shears|fishing_rod|bow|shield)$/;
 export class ItemStack {

@@ -30,8 +30,10 @@ def place(x, y, w, h):
             "offset": [pct(x, PANEL_W), pct(y, PANEL_H)], "size": [pct(w, PANEL_W), pct(h, PANEL_H)]}
 
 
-def button(index, x, y, w, h, tip=None, kind="rocco_button"):
+def button(index, x, y, w, h, tip=None, kind="rocco_button", scale=None):
     b = {"collection_index": index}
+    if scale:
+        b["$letra"] = scale
     b.update(place(x, y, w, h))
     if tip:
         b["$tip"] = tip
@@ -123,7 +125,7 @@ def gear_panel():
     c.append(text("tuyo", "rocco.ui.yours", right + 1, GRID_TOP - 11, 180, [1, 1, 0.33]))
     w = (PANEL_W - PAD - right - 4) / 2
     for i in range(14):
-        c.append(button(7 + i, right + (i % 2) * (w + 4), GRID_TOP + (i // 2) * (ROW + 2), w, ROW))
+        c.append(button(7 + i, right + (i % 2) * (w + 4), GRID_TOP + (i // 2) * (ROW + 2), w, ROW, scale=0.75))
     c.append(line("linea_abajo", GRID_TOP + 7 * (ROW + 2) + 2))
     c.append(button(21, PAD, GRID_TOP + 7 * (ROW + 2) + 8, 150, ROW))
     c.append(button(22, right, GRID_TOP + 7 * (ROW + 2) + 8, PANEL_W - PAD - right, ROW))
@@ -154,7 +156,7 @@ def state(texture):
                             "binding_type": "collection", "binding_collection_name": "form_buttons"},
                            {"binding_type": "view", "source_property_name": "(not ((#texture = '') or (#texture = 'loading')))",
                             "target_property_name": "#visible"}]}},
-            {"texto": {"type": "label", "text": "#form_button_text", "size": ["100% - 24px", 10], "anchor_from": "left_middle",
+            {"texto": {"type": "label", "text": "#form_button_text", "size": ["100% - 24px", "default"], "font_scale_factor": "$letra", "anchor_from": "left_middle",
                        "anchor_to": "left_middle", "offset": [21, 0], "layer": 3, "shadow": True, "color": [1, 1, 1],
                        "bindings": [{"binding_name": "#form_button_text", "binding_type": "collection",
                                      "binding_collection_name": "form_buttons"}]}},
@@ -183,7 +185,7 @@ def server_form():
         "rocco_tip": tip, "rocco_hover_tip": hover,
         "rocco_button@common.button": {
             "$pressed_button_name": "button.form_button_click",
-            "$tip|default": "", "$has_tip|default": False, "$tip_from|default": "bottom_middle", "$tip_to|default": "top_middle",
+            "$letra|default": 1.0, "$tip|default": "", "$has_tip|default": False, "$tip_from|default": "bottom_middle", "$tip_to|default": "top_middle",
             "$tip_offset|default": [0, 2],
             "bindings": [
                 {"binding_type": "collection_details", "binding_collection_name": "form_buttons"},
@@ -207,6 +209,108 @@ def _box(path, fill, light, dark, border, write_json):
     write_json(path + ".json", {"nineslice_size": 3, "base_size": [16, 16]})
 
 
+# Dibujos propios para lo que el juego no tiene como icono de 16x16 de color: el escudo (Bedrock lo dibuja
+# con un modelo) y el cuero (su icono es gris y lo tiñe al mostrarlo).
+COLORS = {"#": (52, 33, 20, 255), "o": (146, 90, 52, 255), "l": (178, 116, 70, 255), "d": (110, 66, 38, 255),
+          "s": (196, 202, 208, 255), "g": (136, 144, 152, 255), "v": (84, 150, 60, 255)}
+ICONS = {
+    "escudo": """
+................
+..############..
+..#ssssssssss#..
+..#sllodlloog#..
+..#sllodvloog#..
+..#slovvvvoog#..
+..#sllvssvoog#..
+..#sllvsgvoog#..
+..#slovvvvoog#..
+..#sllodvloog#..
+..#sllodlloog#..
+...#sllodoog#...
+...#sllodoog#...
+....#sggggg#....
+.....######.....
+................""",
+    "cuero_head": """
+................
+................
+................
+....########....
+...#llllooo#....
+..#lllloooood#..
+..#lloooooood#..
+..#looooooood#..
+..#loo####ood#..
+..#lo#....#od#..
+..#lo#....#od#..
+..####....####..
+................
+................
+................
+................""",
+    "cuero_chest": """
+................
+..####....####..
+.#llo##..##ood#.
+.#lloo####oood#.
+.#llooooooood##.
+.#ll#looooo#d#..
+.###.#looood###.
+.....#looood#...
+.....#looood#...
+.....#looood#...
+.....#dddddd#...
+.....#looood#...
+.....#looood#...
+.....########...
+................
+................""",
+    "cuero_legs": """
+................
+...##########...
+...#ddddddddd#..
+...#llooooood#..
+...#llooooood#..
+...#lloo#oood#..
+...#llo#.#ood#..
+...#llo#.#ood#..
+...#llo#.#ood#..
+...#llo#.#ood#..
+...#llo#.#ood#..
+...#llo#.#ood#..
+...#ddd#.#ddd#..
+...#####.#####..
+................
+................""",
+    "cuero_feet": """
+................
+................
+................
+..####....####..
+..#lo#....#lo#..
+..#lo#....#lo#..
+..#lo#....#lo#..
+..#lo##...#lo##.
+.##loo#..##loo#.
+.#llood#.#llood#
+.#ddddd#.#ddddd#
+.#######.#######
+................
+................
+................
+................""",
+}
+
+
+def icon(art):
+    im = Image.new("RGBA", (16, 16))
+    for y, row in enumerate(art.strip("\n").split("\n")):
+        for x, c in enumerate(row[:16]):
+            if c in COLORS:
+                im.putpixel((x, y), COLORS[c])
+    return im
+
+
 def write_all(rp, write_json):
     ui = os.path.join(rp, "textures", "ui", "rocco")
     os.makedirs(ui, exist_ok=True)
@@ -215,5 +319,7 @@ def write_all(rp, write_json):
     _box(os.path.join(ui, "boton"), (92, 96, 102, 255), (140, 146, 154, 255), (58, 61, 66, 255), (0, 0, 0, 255), write_json)
     _box(os.path.join(ui, "boton_sobre"), (104, 122, 150, 255), (160, 180, 212, 255), (64, 78, 104, 255), (255, 255, 255, 255), write_json)
     _box(os.path.join(ui, "boton_apretado"), (66, 78, 98, 255), (46, 55, 72, 255), (110, 128, 160, 255), (255, 255, 255, 255), write_json)
+    for name, art in ICONS.items():
+        icon(art).save(os.path.join(ui, name + ".png"))
     Image.new("RGBA", (4, 4), (255, 255, 255, 255)).save(os.path.join(ui, "blanco.png"))
     write_json(os.path.join(rp, "ui", "server_form.json"), server_form(), pretty=True)
