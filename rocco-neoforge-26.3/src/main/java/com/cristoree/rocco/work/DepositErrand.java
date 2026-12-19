@@ -137,6 +137,11 @@ public final class DepositErrand extends Errand
                     say(this.noChests ? "deposit_no_chest" : "deposit_no_place", "items", names(left));
                 }
             }
+            // Todo lo que junto es lo que se queda (las semillas para replantar): no falto ningun cofre.
+            else if (left.isEmpty())
+            {
+                return Status.DONE;
+            }
             return Status.FAILED;
         }
 

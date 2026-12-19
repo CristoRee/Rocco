@@ -57,7 +57,8 @@ export function* deposit(rocco, errand, select, { quiet = false, fixed = undefin
   };
   if (!pending().size) {
     if (!quiet) tell(rocco, "deposit_nothing", {}, "bored");
-    return false;
+    // Todo lo que junto es lo que se queda (las semillas para replantar): no falto ningun cofre.
+    return quiet;
   }
   if (!chests.length) {
     if (!quiet) tell(rocco, "deposit_no_chest", { items: listText(carried(rocco).filter((c) => select(c.stack, c.slot)).map((c) => c.stack)) }, "sad");
