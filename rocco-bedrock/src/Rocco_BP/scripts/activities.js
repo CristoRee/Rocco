@@ -5,7 +5,7 @@ import { system, ItemStack } from "@minecraft/server";
 import { rt, play, say, setFace, sound, owner, particle, cutAnim, setData, data } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, chance, dist2, safe } from "./util.js";
-import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate, roccoHolds } from "./items.js";
+import { inventoryOf, takeItem, giveToPlayer, countItem, lentMate, takeLentMate, roccoHolds, SHOWN_COLA } from "./items.js";
 
 /** Sonidos en ticks de la animacion: si la animacion cambio en el medio, no suenan. */
 function timed(rocco, anim, cues) {
@@ -89,7 +89,8 @@ export function shareMate(rocco, player) {
     return;
   }
   if (busy(rocco)) {
-    say(rocco, line("mate_share_cant"), "bored");
+    // Ocupado (no en el agua ni volando): "tierra firme" no tenia sentido.
+    say(rocco, line("cook_already"), "bored");
     return;
   }
   // Si estaba lejos (se habia quedado en otro lado), viene al lado tuyo antes de cebar.
@@ -228,7 +229,7 @@ export function giveCola(rocco, player) {
   }
   const ticks = play(rocco, "give_cola");
   setTask(rocco, "give", ticks);
-  holdWhile(rocco, "rocco:cola_en_mano");
+  holdWhile(rocco, SHOWN_COLA);
   rt(rocco).lastColaGift = now();
   say(rocco, line("cola_give"), "cheer");
   system.runTimeout(() => {

@@ -44,7 +44,7 @@ ARMOR_BONES = {
 }
 WEAPON_BONES = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow", "weapon_shield"]
 # El orden de las propiedades rocco:armor_* (0 = nada).
-ARMOR_MATERIALS = ["leather", "chainmail", "iron", "gold", "diamond", "netherite"]
+ARMOR_MATERIALS = ["leather", "chainmail", "iron", "gold", "diamond", "netherite", "turtle"]
 # rocco:weapon (0 = nada): que hueso. rocco:weapon_mat: con que textura.
 WEAPON_KINDS = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow"]
 WEAPON_MATERIALS = ["wood", "stone", "iron", "gold", "diamond", "netherite", "special"]
@@ -73,6 +73,27 @@ def order_animations(all_names):
 def in_range(ranges, group):
     lo, hi = ranges[group]
     return "(v.a >= %d && v.a <= %d)" % (lo, hi)
+
+
+# Con las manos ocupadas no se ven el arma ni el escudo (RoccoGearLayer.handsBusy de Java): tomando
+# mate o Roco Cola, cocinando, con las cartas, cantando, bailando, encantando, comiendo, regalando,
+# sentado, dormido, viajando, en la tumba o naciendo.
+HANDS_BUSY = ("mate", "tortas_", "truco_", "asado_", "cola_drink", "sing_", "enchant", "grave_", "dance", "clap",
+              "celebrate", "food_eat", "eat", "swallowterror", "ender_", "potion_drink", "give_", "react_burp",
+              "backpack_show", "sit", "stand_up", "sleep", "wake_up", "awaken", "plant", "death", "boat_", "ride_",
+              "float_", "swim_", "fly_")
+
+
+def playing(index, prefixes):
+    """Molang: si la animacion principal es alguna que empieza asi (numeros seguidos, en un rango)."""
+    ids = sorted(i for n, i in index.items() if n.startswith(prefixes))
+    runs = []
+    for i in ids:
+        if runs and runs[-1][1] == i - 1:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    return " || ".join("v.a == %d" % a if a == b else "(v.a >= %d && v.a <= %d)" % (a, b) for a, b in runs)
 
 
 def children_map(geo_bones):
@@ -231,7 +252,7 @@ def controller(ordered, index):
     }
 
 
-def client_entity(anim_names, particles, sounds):
+def client_entity(anim_names, particles, sounds, index):
     anims = {short(n): n for n in anim_names}
     anims["ctrl_main"] = "controller.animation.rocco.main"
     anims["held_item"] = "animation.rocco.held_item"
@@ -250,8 +271,8 @@ def client_entity(anim_names, particles, sounds):
     renders = ["controller.render.rocco.body"]
     for slot in ARMOR_BONES:
         renders.append({"controller.render.rocco.armor_" + slot: "q.property('rocco:armor_%s') > 0" % slot})
-    renders.append({"controller.render.rocco.weapon": "q.property('rocco:weapon') > 0"})
-    renders.append({"controller.render.rocco.shield": "q.property('rocco:shield')"})
+    renders.append({"controller.render.rocco.weapon": "q.property('rocco:weapon') > 0 && v.hands_free"})
+    renders.append({"controller.render.rocco.shield": "q.property('rocco:shield') && v.hands_free"})
     return {
         "format_version": "1.10.0",
         "minecraft:client_entity": {
@@ -264,11 +285,13 @@ def client_entity(anim_names, particles, sounds):
                 "geometry": {"default": "geometry.rocco.entity"},
                 "animations": anims,
                 "scripts": {
-                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;"],
+                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;", "v.hands_free = 1;"],
                     "pre_animation": [
                         "v.a = q.property('rocco:anim');",
                         "v.face_shown = v.tface >= 0 ? v.tface : q.property('rocco:face');",
                         "v.moving = q.ground_speed > 0.3 ? 1 : 0;",
+                        "v.hands_free = !(q.property('rocco:plant') || q.property('rocco:mate') || %s);"
+                        % playing(index, HANDS_BUSY),
                     ],
                     "animate": [
                         "ctrl_main",
@@ -418,9 +441,7 @@ HELD_ANIMS = ("food_eat", "potion_drink", "give_", "truco_call_flor")
 
 
 def held_item_animation(index):
-    using = [i for n, i in sorted(index.items()) if n.startswith(HELD_ANIMS)]
-    shown = " || ".join("v.a == %d" % i for i in using)
-    scale = "(%s) ? %s : 0" % (shown, HELD_ITEM["scale"])
+    scale = "(%s) ? %s : 0" % (playing(index, HELD_ANIMS), HELD_ITEM["scale"])
     return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {
         "loop": True, "bones": {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"],
                                                "scale": scale}}}}}
@@ -432,7 +453,7 @@ def write_all(rp, anim_names, particles, sounds, write_json, bp=None):
     ordered, index, ranges = order_animations(anim_names)
     write_json(os.path.join(rp, "animation_controllers", "rocco.animation_controllers.json"),
                controller(ordered, index), pretty=True)
-    write_json(os.path.join(rp, "entity", "rocco.entity.json"), client_entity(anim_names, particles, sounds), pretty=True)
+    write_json(os.path.join(rp, "entity", "rocco.entity.json"), client_entity(anim_names, particles, sounds, index), pretty=True)
     write_json(os.path.join(rp, "render_controllers", "rocco.render_controllers.json"),
                render_controllers(kids, ranges, index), pretty=True)
     furniture(write_json, rp)

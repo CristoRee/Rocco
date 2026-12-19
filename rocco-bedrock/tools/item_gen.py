@@ -26,6 +26,13 @@ FIRST_PERSON_FIX = {"mochila": [0, -90, 0], "botella_rota": [0, 0, 62]}
 THIRD_PERSON = {"position": [1, 22, 0], "rotation": [0, 0, 0]}
 
 
+# Los que se toman: en primera persona van hacia la boca y se balancean, como en Java (Bedrock mueve
+# solo a los items comunes, no a los que tienen modelo propio). Se suma a la pose de primera persona.
+DRINKS = ("mate", "roco_cola", "roco_cola_half")
+DRINKING = {"loop": True, "bones": {"hand": {
+    "position": [10, "5 + math.abs(math.cos(q.life_time * 900)) * 0.8", -17], "rotation": [-14, 0, 0]}}}
+
+
 def _r(v):
     return round(v, 4)
 
@@ -117,6 +124,14 @@ def write_all(assets, rp, read_json, write_json):
         fix = next((v for k, v in FIRST_PERSON_FIX.items() if item.startswith(k)), None)
         animations[first] = display_anim(display.get("firstperson_righthand", {}), FIRST_PERSON, fix=fix)
         animations[third] = display_anim(display.get("thirdperson_righthand", {}), THIRD_PERSON, True)
+        names = {"first_person": first, "third_person": third}
+        scripts = {"animate": [{"first_person": "c.is_first_person"}, {"third_person": "!c.is_first_person"}]}
+        if item in DRINKS:
+            names["drinking"] = "animation.rocco.item_drinking"
+            scripts["initialize"] = ["v.drink = 0;"]
+            scripts["pre_animation"] = [
+                "v.drink = math.lerp(v.drink, q.main_hand_item_use_duration > 0.0 ? 1.0 : 0.0, 0.2);"]
+            scripts["animate"].append({"drinking": "c.is_first_person ? v.drink : 0.0"})
         write_json(os.path.join(rp, "attachables", item + ".json"), {
             "format_version": "1.10.0",
             "minecraft:attachable": {
@@ -126,12 +141,12 @@ def write_all(assets, rp, read_json, write_json):
                     "textures": {"default": "textures/entity/rocco/items/" + texture,
                                  "enchanted": "textures/misc/enchanted_item_glint"},
                     "geometry": {"default": geo_id},
-                    "animations": {"first_person": first, "third_person": third},
-                    "scripts": {"animate": [{"first_person": "c.is_first_person"},
-                                            {"third_person": "!c.is_first_person"}]},
+                    "animations": names,
+                    "scripts": scripts,
                     "render_controllers": ["controller.render.item_default"],
                 }
             },
         }, pretty=True)
+    animations["animation.rocco.item_drinking"] = DRINKING
     write_json(os.path.join(rp, "animations", "rocco_items.animation.json"),
                {"format_version": "1.8.0", "animations": animations}, pretty=True)

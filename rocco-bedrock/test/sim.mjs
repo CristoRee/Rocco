@@ -131,6 +131,14 @@ inv(p).setItem(0, new ItemStack("minecraft:iron_chestplate"));
 world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
 await run(3);
 check("se pone la pechera de hierro", rocco.getProperty("rocco:armor_chest") === 3);
+{
+  const { equipFrom } = await import("./combat.js");
+  equipFrom(rocco, p, new ItemStack("minecraft:turtle_helmet", 1));
+  check("el casco de tortuga tiene su textura", rocco.getProperty("rocco:armor_head") === 7);
+  equipFrom(rocco, p, new ItemStack("minecraft:copper_boots", 1));
+  equipFrom(rocco, p, new ItemStack("minecraft:copper_sword", 1));
+  check("el cobre se puede poner", rocco.getProperty("rocco:armor_feet") === 3 && rocco.getProperty("rocco:weapon") === 1);
+}
 inv(p).setItem(0, new ItemStack("minecraft:diamond_sword"));
 world.afterEvents.playerInteractWithEntity.fire({ player: p, target: rocco });
 await run(3);

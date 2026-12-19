@@ -24,7 +24,7 @@ PROPERTIES = {
     "rocco:mate": {"type": "bool", "default": False, "client_sync": True},
     # Los huesos de las escenas (RoccoScene: carne, masa, pote, cartas), empaquetados.
     "rocco:bits": {"type": "int", "range": [0, 1048575], "default": 0, "client_sync": True},
-    "rocco:armor_head": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
+    "rocco:armor_head": {"type": "int", "range": [0, 7], "default": 0, "client_sync": True},
     "rocco:armor_chest": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:armor_legs": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:armor_feet": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
@@ -278,7 +278,7 @@ def items():
         "cola_en_mano": item("cola_en_mano", {
             "minecraft:icon": {"textures": {"default": "rocco_roco_cola"}},
             "minecraft:display_name": {"value": "item.rocco:roco_cola"},
-        }, 1, "items"),
+        }, 1, "none"),
         "botella_rota": item("botella_rota", {
             "minecraft:damage": 3, "minecraft:durability": {"max_durability": 40},
             "minecraft:hand_equipped": True, "minecraft:can_destroy_in_creative": False,
@@ -376,6 +376,8 @@ def write_all(bp, rp, java_main, java_assets, write_json):
     write_json(os.path.join(bp, "entities", "truco_carta.json"), card_entity(), pretty=True)
     for name, data in items().items():
         write_json(os.path.join(bp, "items", name + ".json"), data, pretty=True)
+    write_json(os.path.join(bp, "loot_tables", "rocco", "cola_en_mano.json"), {"pools": [
+        {"rolls": 1, "entries": [{"type": "item", "name": "rocco:cola_en_mano", "weight": 1}]}]}, pretty=True)
     for name, data in recipes(os.path.join(java_main, "resources")).items():
         write_json(os.path.join(bp, "recipes", name + ".json"), data, pretty=True)
     src = os.path.join(os.path.dirname(os.path.dirname(bp)), "src")

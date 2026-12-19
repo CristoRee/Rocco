@@ -77,19 +77,31 @@ export function setHeldItem(player, stack) {
   safe("mano", () => player.getComponent("minecraft:equippable")?.setEquipment("Mainhand", stack));
 }
 
+/** La Roco Cola que se le ve en la mano cuando te la da (ver data_gen.py). */
+export const SHOWN_COLA = "rocco:cola_en_mano";
+const holdSeq = new Map();
+
 /**
  * Lo que Rocco muestra en la mano (la comida que come, lo que regala). Se dibuja en su hueso
  * rightItem y lo mueve la animacion; sin typeId, mano vacia.
  */
 export function roccoHolds(rocco, typeId) {
-  safe("mano de Rocco", () => rocco.runCommand("replaceitem entity @s slot.weapon.mainhand 0 " + (typeId || "air")));
+  holdSeq.set(rocco.id, (holdSeq.get(rocco.id) ?? 0) + 1);
+  // La cola de muestra no sale en el menu creativo, y por eso tampoco la conocen los comandos: va
+  // con una tabla de botin.
+  const command = typeId === SHOWN_COLA || typeId === "rocco:roco_cola" || typeId === "rocco:roco_cola_half"
+    ? 'loot replace entity @s slot.weapon.mainhand 0 loot "rocco/cola_en_mano"'
+    : "replaceitem entity @s slot.weapon.mainhand 0 " + (typeId || "air");
+  safe("mano de Rocco", () => rocco.runCommand(command));
 }
 
 /** Lo tiene en la mano un rato (lo que dura la animacion) y despues la deja vacia. */
 export function roccoHoldsFor(rocco, typeId, ticks) {
   roccoHolds(rocco, typeId);
+  const mine = holdSeq.get(rocco.id);
   system.runTimeout(() => {
-    if (rocco.isValid) roccoHolds(rocco, undefined);
+    // Si mientras tanto agarro otra cosa (se puso a comer), esa no se la saca.
+    if (rocco.isValid && holdSeq.get(rocco.id) === mine) roccoHolds(rocco, undefined);
   }, Math.max(1, ticks));
 }
 

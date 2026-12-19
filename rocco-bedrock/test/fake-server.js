@@ -91,6 +91,11 @@ export class Entity {
   }
   runCommand(cmd) {
     const m = /^replaceitem entity @s slot\.weapon\.mainhand 0 (\S+)$/.exec(cmd);
+    const loot = /^loot replace entity @s slot\.weapon\.mainhand 0 loot "rocco\/(\w+)"$/.exec(cmd);
+    if (loot) {
+      this.mainhand = "rocco:" + loot[1];
+      return { successCount: 1 };
+    }
     if (!m) throw new Error("comando no simulado: " + cmd);
     this.mainhand = m[1] === "air" ? undefined : m[1];
     return { successCount: 1 };
