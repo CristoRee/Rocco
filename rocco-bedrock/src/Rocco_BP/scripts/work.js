@@ -28,12 +28,16 @@ export function placeNamed(rocco, text) {
 /** Que trabajo le piden en esa frase (ya normalizada), o null. Mismo orden que en Java: lo especifico primero. */
 export function workOrder(rocco, text) {
   let m;
+  if (P.WOLF_UP.test(text)) return act("", "cheer", "montar_lobo");
+  if (P.RIDE_DOWN.test(text)) return act("", "happy", "bajar");
   if (P.TEND_HOME.test(text)) return act("home_ack", "smug", "cuidar_casa");
   if (P.TEND_ANIMALS.test(text)) return act("ranch_ack", "happy", "cuidar_animales");
   if (P.SHEAR.test(text)) return act("shear_ack", "happy", "esquilar");
   if ((m = P.FEED.exec(text))) return act("breed_ack", "happy", "criar", (m[2] ?? m[5] ?? "").trim());
   if (P.BACKPACK_OFF.test(text)) return act("", "happy", "quitar_mochila");
   if (P.UNEQUIP.test(text)) return act("", "happy", "desequipar");
+  if (P.COLA.test(text) && P.DRINK.test(text)) return act("", "happy", "tomar_roco_cola", text.includes("coca") && !text.includes("roco") ? "coca" : "pedido");
+  if (P.ENDER_CHEST.test(text)) return act("", "wow", "comer_cofre_ender");
   if ((m = P.ENCHANT.exec(text))) return act("enchant_ack", "smug", "encantar", (m[2] ?? "").trim());
   if ((m = P.POTION.exec(text))) return act("potion_ack", "happy", "tomar_pocion", (m[2] ?? "").trim());
   if (P.ATTACK.test(text)) return act("attack_ack", "angry", "atacar", text);
@@ -45,6 +49,8 @@ export function workOrder(rocco, text) {
   if (P.SORT.test(text)) return act("sort_ack", "serious", "ordenar", /\b(este|ese)\b/.test(text) ? "este" : "");
   if ((m = P.BREED.exec(text))) return act("breed_ack", "happy", "criar", (m[2] ?? m[4] ?? "").trim());
   if (P.FISH.test(text)) return act("fish_ack", "happy", "pescar", text);
+  if ((m = P.BUY.exec(text)) && named(m[2])) return act("", "bored", "comprar");
+  if ((m = P.SELL.exec(text)) && named(m[2])) return act("", "bored", "vender");
   if (P.TEND.test(text)) return act("tend_ack", "smug", "cuidar_huerta");
   if (P.HARVEST_CHEST.test(text)) return act("", "smug", "cofre_cosecha");
   if ((m = P.RECIPE.exec(text)) && named(m[2] ?? m[5] ?? m[8])) return act("", "smug", "receta", m[2] ?? m[5] ?? m[8]);

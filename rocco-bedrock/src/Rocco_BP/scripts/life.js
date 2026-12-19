@@ -12,36 +12,21 @@ import { tickShare } from "./share.js";
 import { tickErrand } from "./errand.js";
 import { resumeHome } from "./work.js";
 import { settle } from "./bag.js";
-import { now, chance, randInt, choice, dist2, safe, passable, standable } from "./util.js";
+import { now, chance, randInt, choice, dist2, safe } from "./util.js";
+import { spotNear } from "./walk.js";
+import { forgetTrip, tickTravel, tripAnim } from "./travel.js";
 import { busy, poseAnim, drinkMate, drinkCola, wave, sleep, standUp, clearTask } from "./activities.js";
 import { tickCooking } from "./cooking.js";
-import { showGear, restoreGrave, onFightEnded, applyTargets, targetsOf } from "./combat.js";
+import { showGear, onFightEnded, applyTargets, targetsOf } from "./combat.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
+import { restoreGrave, tickGrave } from "./grave.js";
+import { tickEnder } from "./ender.js";
 
 const MINUTE = 1200;
 const AWAKEN_TICKS = 116;
 
 // ---------------------------------------------------------------- brotar
-
-const OFFSETS = [[2, 0], [0, 2], [-2, 0], [0, -2], [3, 2], [-3, 2], [3, -2], [-3, -2]];
-
-function spotNear(player) {
-  const dim = player.dimension;
-  const base = player.location;
-  for (const [dx, dz] of OFFSETS) {
-    const x = Math.floor(base.x) + dx;
-    const z = Math.floor(base.z) + dz;
-    for (let dy = 2; dy >= -3; dy--) {
-      const y = Math.floor(base.y) + dy;
-      const ground = safe("bloque", () => dim.getBlock({ x, y: y - 1, z }));
-      const feet = safe("bloque", () => dim.getBlock({ x, y, z }));
-      const head = safe("bloque", () => dim.getBlock({ x, y: y + 1, z }));
-      if (ground && feet && head && standable(ground) && passable(feet) && passable(head)) return { x: x + 0.5, y, z: z + 0.5 };
-    }
-  }
-  return { x: base.x + 1.5, y: base.y, z: base.z };
-}
 
 export function spawnFor(player) {
   const at = spotNear(player);
@@ -201,6 +186,7 @@ function tickOne(rocco, t) {
     // Fisica y proteccion segun el estado (un Rocco de una version anterior no las trae).
     safe("fisica", () => rocco.triggerEvent("rocco:physics"));
     safe("fisica", () => rocco.triggerEvent("rocco:walk_end"));
+    forgetTrip(rocco);
     // 20 de vida, como en Java (los de la version anterior tenian 40).
     if (!data(rocco, "vida20", false)) {
       safe("vida", () => rocco.triggerEvent("rocco:vida"));
@@ -240,13 +226,14 @@ function tickOne(rocco, t) {
     tickAwakening(rocco);
     return;
   }
-  if (s === "grave" || s === "rising") return;
+  if (tickGrave(rocco, t)) return;
 
   tickLid(rocco, t);
   tickCooking(rocco);
   tickShare(rocco);
   tickErrand(rocco, t);
   tickTruco(rocco);
+  tickTravel(rocco, t);
   if (r.task && r.taskUntil <= t) clearTask(rocco);
   tickRegen(rocco, t);
   if (r.inFight && t - (r.lastHitAt ?? 0) > 120) onFightEnded(rocco);
@@ -255,12 +242,13 @@ function tickOne(rocco, t) {
     tickMood(rocco, t);
     tickBond(rocco);
     followOwnerSleep(rocco);
+    tickEnder(rocco, owner(rocco));
     idleChoice(rocco);
     spontaneous(rocco);
   }
   // Sin otra cosa que mostrar: sentado, dormido, pensando o caminar/quieto (lo elige el cliente).
   // Las tareas (cebar mate, bailar...) y las escenas manejan sus propias animaciones.
-  if (!animBusy(rocco) && !r.scene && !r.task && !r.lid) hold(rocco, poseAnim(rocco));
+  if (!animBusy(rocco) && !r.scene && !r.task && !r.lid) hold(rocco, poseAnim(rocco) ?? tripAnim(rocco) ?? null);
 }
 
 // ---------------------------------------------------------------- curarse

@@ -36,6 +36,15 @@ export function now() {
   return system.currentTick;
 }
 
+/** Si es de alguien: los del juego dejan de ser "domables" cuando los doman y les queda solo la marca. */
+export function tamed(entity) {
+  try {
+    return !!entity.getComponent("minecraft:is_tamed") || entity.getComponent("minecraft:tameable")?.isTamed === true;
+  } catch {
+    return false;
+  }
+}
+
 export function playerById(id) {
   if (!id) return undefined;
   for (const p of world.getPlayers()) {

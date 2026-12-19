@@ -268,11 +268,12 @@ def client_entity(anim_names, particles, sounds, index):
     fx = {}
     for key in particles:
         fx[key] = "rocco:" + key
-    renders = ["controller.render.rocco.body"]
+    here = "!q.property('rocco:gone')"
+    renders = [{"controller.render.rocco.body": here}]
     for slot in ARMOR_BONES:
-        renders.append({"controller.render.rocco.armor_" + slot: "q.property('rocco:armor_%s') > 0" % slot})
-    renders.append({"controller.render.rocco.weapon": "q.property('rocco:weapon') > 0 && v.hands_free"})
-    renders.append({"controller.render.rocco.shield": "q.property('rocco:shield') && v.hands_free"})
+        renders.append({"controller.render.rocco.armor_" + slot: "%s && q.property('rocco:armor_%s') > 0" % (here, slot)})
+    renders.append({"controller.render.rocco.weapon": here + " && q.property('rocco:weapon') > 0 && v.hands_free"})
+    renders.append({"controller.render.rocco.shield": here + " && q.property('rocco:shield') && v.hands_free"})
     return {
         "format_version": "1.10.0",
         "minecraft:client_entity": {
@@ -285,7 +286,7 @@ def client_entity(anim_names, particles, sounds, index):
                 "geometry": {"default": "geometry.rocco.entity", "comiendo": "geometry.rocco.comiendo"},
                 "animations": anims,
                 "scripts": {
-                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;", "v.hands_free = 1;", "v.holding = 0;"],
+                    "initialize": ["v.tface = -1;", "v.seq = -1;", "v.a = 0;", "v.face_shown = 0;", "v.hands_free = 1;", "v.holding = 0;", "v.tilt = 0;"],
                     "pre_animation": [
                         "v.a = q.property('rocco:anim');",
                         "v.face_shown = v.tface >= 0 ? v.tface : q.property('rocco:face');",
@@ -293,6 +294,8 @@ def client_entity(anim_names, particles, sounds, index):
                         "v.hands_free = !(q.property('rocco:plant') || q.property('rocco:mate') || %s);"
                         % playing(index, HANDS_BUSY),
                         "v.holding = %s;" % playing(index, HELD_ANIMS),
+                        # La inclinacion llega en grados enteros y cada tick: se suaviza cuadro a cuadro.
+                        "v.tilt = v.tilt + (q.property('rocco:tilt') - v.tilt) * math.min(1, q.delta_time * 10);",
                     ],
                     "animate": [
                         "ctrl_main",
@@ -525,7 +528,20 @@ def held_item_animation(index):
              "rocco_tool": {"position": TOOL["position"], "rotation": TOOL["rotation"],
                             "scale": "v.hands_free ? %s : 0" % TOOL["scale"]}}
     bones.update(upright_bones())
+    bones.update(travel_bone())
     return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {"loop": True, "bones": bones}}}
+
+
+# Donde se sienta respecto del hombro del jugador (a caballo) y del lomo del lobo, en pixeles.
+MOUNTS = {1: [-6.4, -11.5, -12], 2: [0, 0, 0]}
+
+
+def travel_bone():
+    """Volando se inclina con vos alrededor de su centro (RoccoRenderer.applyRotations). Montado, el asiento
+    del juego no esta donde va el: se corre el dibujo."""
+    def axis(i):
+        return "q.property('rocco:mount') == 1 ? %s : (q.property('rocco:mount') == 2 ? %s : 0)" % (MOUNTS[1][i], MOUNTS[2][i])
+    return {"viaje": {"rotation": ["v.tilt", 0, 0], "position": [axis(0), axis(1), axis(2)]}}
 
 
 def upright_bones():

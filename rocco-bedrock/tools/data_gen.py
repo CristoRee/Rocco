@@ -22,6 +22,11 @@ PROPERTIES = {
     "rocco:pack": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:garden": {"type": "bool", "default": False, "client_sync": True},
     "rocco:mate": {"type": "bool", "default": False, "client_sync": True},
+    # Viajando con vos (travel.js): cuanto se inclina volando y en que va montado (1 caballo, 2 lobo).
+    # Derrotado y todavia sin enterrar: no se dibuja (grave.js).
+    "rocco:gone": {"type": "bool", "default": False, "client_sync": True},
+    "rocco:tilt": {"type": "int", "range": [-60, 80], "default": 0, "client_sync": True},
+    "rocco:mount": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
     # Los huesos de las escenas (RoccoScene: carne, masa, pote, cartas), empaquetados.
     "rocco:bits": {"type": "int", "range": [0, 1048575], "default": 0, "client_sync": True},
     "rocco:armor_head": {"type": "int", "range": [0, 7], "default": 0, "client_sync": True},
@@ -47,6 +52,18 @@ def help_filter(mask):
     if mask & 4:
         options.append(family("player"))
     return {"all_of": [family("rocco", "!="), family("rocco_furniture", "!="), {"any_of": options}]}
+
+
+FAMILY = ["rocco", "mob", "companion"]
+AWAKE = ["rocco:active", "rocco:follow", "rocco:stay", "rocco:hunt_hostiles", "rocco:busy"]
+TRAVEL = ["rocco:travel", "rocco:phys_normal", "rocco:phys_seated", "rocco:phys_float", "rocco:family_base",
+          "rocco:family_horse"]
+
+
+def travel_event(*groups):
+    """Cambia de forma de moverse: pone esos grupos y saca todos los demas."""
+    return {"add": {"component_groups": list(groups)},
+            "remove": {"component_groups": [g for g in TRAVEL + AWAKE if g not in groups]}}
 
 
 def rocco_entity():
@@ -132,6 +149,17 @@ def rocco_entity():
         # la pisara, al sacarlo Bedrock podria dejarlo sin fisica (sin choque con el suelo).
         "rocco:phys_normal": {"minecraft:physics": {}},
         "rocco:phys_seated": {"minecraft:physics": {"has_gravity": False, "has_collision": False}},
+        # Viajando con vos (travel.js lo mueve con envion cada tick): sin metas ni gravedad. En el agua choca
+        # con las paredes; volando y en el barquito no, como en Java.
+        "rocco:travel": {
+            "minecraft:movement": {"value": 0.0},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+        },
+        "rocco:phys_float": {"minecraft:physics": {"has_gravity": False, "has_collision": True}},
+        # Los asientos del juego miran la familia: los hombros del jugador son para loros domados. Solo la tiene mientras va montado (y la de siempre va en un grupo porque
+        # sacar un grupo no devuelve el valor de la base).
+        "rocco:family_base": {"minecraft:type_family": {"family": FAMILY}},
+        "rocco:family_horse": {"minecraft:type_family": {"family": FAMILY + ["parrot_tame"]}},
         # En la tumba: quieto (que no lo lastimen lo decide la propiedad rocco:safe).
         "rocco:grave": {
             "minecraft:movement": {"value": 0.0},
@@ -165,6 +193,12 @@ def rocco_entity():
             "remove": {"component_groups": ["rocco:active", "rocco:follow", "rocco:stay", "rocco:hunt_hostiles", "rocco:busy"]},
         } for n in range(4)},
         "rocco:walk_end": {"remove": {"component_groups": ["rocco:walk_%d" % n for n in range(4)]}},
+        "rocco:travel_air": travel_event("rocco:travel", "rocco:phys_seated"),
+        "rocco:travel_water": travel_event("rocco:travel", "rocco:phys_float"),
+        "rocco:travel_horse": travel_event("rocco:travel", "rocco:phys_seated", "rocco:family_horse"),
+        # Las metas las devuelve despues walk.js (restoreGoals).
+        "rocco:travel_end": {"add": {"component_groups": ["rocco:phys_normal", "rocco:family_base"]},
+                             "remove": {"component_groups": [g for g in TRAVEL if g not in ("rocco:phys_normal", "rocco:family_base")]}},
         "rocco:hunt_on": {"add": {"component_groups": ["rocco:hunt_hostiles"]}},
         "rocco:hunt_off": {"remove": {"component_groups": ["rocco:hunt_hostiles"]}},
         "rocco:busy": {"add": {"component_groups": ["rocco:busy"]}, "remove": {"component_groups": ["rocco:active"]}},
@@ -173,7 +207,7 @@ def rocco_entity():
                         "remove": {"component_groups": ["rocco:active", "rocco:follow", "rocco:stay", "rocco:hunt_hostiles", "rocco:busy"]}},
     }
     components = {
-        "minecraft:type_family": {"family": ["rocco", "mob", "companion"]},
+        "minecraft:type_family": {"family": FAMILY},
         # Un solo sensor, en la base (un grupo que trae el suyo lo reemplaza, y al sacar el grupo
         # Bedrock puede dejarlo sin ninguno). Plantado o en la tumba no le hace nada ningun golpe
         # (propiedad rocco:safe). Un golpe que lo mataria no se aplica y lo manda a la tumba, como

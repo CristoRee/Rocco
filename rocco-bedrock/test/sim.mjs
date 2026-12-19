@@ -151,8 +151,14 @@ world.afterEvents.entityHitEntity.fire({ damagingEntity: rocco, hitEntity: zombi
 await run(2);
 check("le pega con animacion", rocco.getProperty("rocco:anim") > 0);
 world.afterEvents.dataDrivenEntityTrigger.fire({ entity: rocco, eventId: "rocco:died" });
+await run(5);
+check("derrotado, avisa", rocco.getDynamicProperty("rocco:state") === "dying" && p.inbox.some((m) => m.includes("rocco.death.message")));
+inv(rocco).setItem(3, new ItemStack("minecraft:diamond", 2));
+await run(120);
+check("suelta lo que lleva y desaparece", rocco.getProperty("rocco:gone") && !count(rocco, "minecraft:diamond") && log.events.includes("item minecraft:diamond x2"));
 await run(200);
-check("queda en la tumba", rocco.getDynamicProperty("rocco:state") === "grave");
+check("queda en la tumba", rocco.getDynamicProperty("rocco:state") === "grave" && !rocco.getProperty("rocco:gone"));
+check("cerca tuyo", Math.hypot(rocco.location.x - p.location.x, rocco.location.z - p.location.z) < 6);
 touch(rocco);
 await run(200);
 check("lo desenterras", rocco.getDynamicProperty("rocco:state") === "active");
@@ -311,6 +317,7 @@ const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount
   check("y cuando se desocupa, si", await gifted(1200));
 }
 
+await import("./travel_sim.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, log, lastRocco, world, ItemStack }));
 await import("./chores.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, ui, log, options, lastRocco, world }));
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));

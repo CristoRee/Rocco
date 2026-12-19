@@ -4,13 +4,16 @@ import {
 } from "@minecraft/server";
 import { isRocco, displayName, roccoOf, rt, state, ownerId, play, say, setFace, sound, forget } from "./rocco.js";
 import { line } from "./offline.js";
-import { safe, now } from "./util.js";
+import { safe, now, dist2, tamed } from "./util.js";
 import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
 import { openMenu, equipBackpack } from "./menu.js";
 import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
-import { onRoccoHit, onRoccoHurt, onDied, rise } from "./combat.js";
+import { onRoccoHit, onRoccoHurt } from "./combat.js";
+import { followOwner, onDied, onOwnerDied, rise } from "./grave.js";
+import { noticeEnderChest } from "./ender.js";
+import { toggleWolf } from "./travel.js";
 import { consumeAnim, consumed, isBad, isConsumable } from "./consume.js";
-import { eatFood, busy, stopAll } from "./activities.js";
+import { eatFood, busy, occupied, stopAll } from "./activities.js";
 import { openLid } from "./lid.js";
 import { drankCola } from "./burp.js";
 import { touchShare, sippedMate } from "./share.js";
@@ -101,8 +104,14 @@ system.beforeEvents.startup.subscribe((event) => {
 // ---------------------------------------------------------------- entrar y salir
 
 world.afterEvents.playerSpawn.subscribe((event) => {
-  if (!event.initialSpawn) return;
   const player = event.player;
+  if (!event.initialSpawn) {
+    // Reapareciste: si te seguia, viene con vos.
+    system.runTimeout(() => {
+      if (player.isValid) safe("alcanzarte", () => followOwner(player));
+    }, 10);
+    return;
+  }
   safe("regalo", () => onReturn(player));
   system.runTimeout(() => {
     if (!player.isValid) return;
@@ -133,7 +142,12 @@ const lastTouch = new Map();
 // y el juego abre su pantalla de cofre; si no, se corta y se hace lo que toque (menu, comida, mate...).
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
   const { target: rocco, player, itemStack } = event;
-  if (!isRocco(rocco)) return;
+  if (!isRocco(rocco)) {
+    if (rocco.typeId !== "minecraft:wolf") return;
+    if (player.isSneaking && !itemStack) touchWolf(event);
+    else if (itemStack?.typeId === "minecraft:bone" && !tamed(rocco)) rememberTamer(rocco, player);
+    return;
+  }
   // Con una etiqueta en la mano le pone el nombre el juego.
   if (itemStack?.typeId === "minecraft:name_tag") return;
   const again = now() - (lastTouch.get(rocco.id) ?? -100) < 4;
@@ -146,11 +160,38 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
   if (!again) system.run(() => safe("tocar", () => interact(rocco, player)));
 });
 
+/** El juego no dice de quien es un lobo ya domado: se anota cuando el hueso funciona. */
+function rememberTamer(wolf, player) {
+  const id = player.id;
+  system.runTimeout(() => safe("lobo", () => {
+    if (wolf.isValid && tamed(wolf)) wolf.setDynamicProperty("rocco:tamer", id);
+  }), 3);
+}
+
+/** Agachado y con la mano vacia, a un lobo tuyo con Rocco cerca: le das (o le sacas) permiso para subirse. */
+function touchWolf(event) {
+  const { target: wolf, player } = event;
+  if (!tamed(wolf) || (wolf.getDynamicProperty("rocco:tamer") ?? player.id) !== player.id) return;
+  const rocco = roccoOf(player);
+  if (!rocco || rocco.dimension.id !== wolf.dimension.id || dist2(rocco.location, wolf.location) > 16 * 16) return;
+  event.cancel = true;
+  if (now() - (lastTouch.get(wolf.id) ?? -100) < 4) return;
+  lastTouch.set(wolf.id, now());
+  system.run(() => safe("lobo", () => {
+    const allowed = toggleWolf(rocco, wolf);
+    const name = wolf.nameTag ? { text: wolf.nameTag } : { translate: "entity.wolf.name" };
+    player.onScreenDisplay.setActionBar({ translate: allowed ? "rocco.wolf.allowed" : "rocco.wolf.denied", with: { rawtext: [name] } });
+  }));
+}
+
 function opensChest(rocco, player, held) {
   if (state(rocco) !== "active" || player.isSneaking) return false;
   if (ownerId(rocco) && ownerId(rocco) !== player.id) return false;
   if (held && (held.typeId.startsWith("rocco:mochila_") || isConsumable(held))) return false;
-  return !busy(rocco) || rt(rocco).lid?.step === "open";
+  const r = rt(rocco);
+  // Flotando tambien se puede; volando, buceando, remando o montado no.
+  if (r.trip && r.trip.kind !== "surface") return false;
+  return !occupied(rocco) || r.lid?.step === "open";
 }
 
 function toucher(rocco) {
@@ -191,9 +232,9 @@ function interact(rocco, player) {
     beginAwakening(rocco, player);
     return;
   }
-  if (s === "awakening" || s === "rising") return;
+  if (s === "awakening" || s === "rising" || s === "dying") return;
   if (s === "grave") {
-    if (ownerId(rocco) === player.id) rise(rocco);
+    rise(rocco, player);
     return;
   }
   if (ownerId(rocco) && ownerId(rocco) !== player.id) {
@@ -226,7 +267,7 @@ const LIGHT_TASKS = new Set(["mate", "dance", "cola", "wave", "clap", "celebrate
 
 function canStopForFood(rocco) {
   const r = rt(rocco);
-  if (r.scene) return false;
+  if (r.scene || (r.trip && r.trip.kind !== "surface")) return false;
   return !r.task || LIGHT_TASKS.has(r.task);
 }
 
@@ -281,6 +322,23 @@ function atFloor(rocco) {
   const health = rocco.getComponent("minecraft:health");
   return !!health && health.currentValue <= 1 && state(rocco) === "active";
 }
+
+// Te moriste o cruzaste un portal: si te estaba siguiendo, aparece con vos.
+world.afterEvents.entityDie.subscribe((event) => {
+  const player = event.deadEntity;
+  if (player?.isValid) safe("te moriste", () => onOwnerDied(player));
+}, { entityTypes: ["minecraft:player"] });
+
+world.afterEvents.playerDimensionChange.subscribe((event) => {
+  const player = event.player;
+  system.runTimeout(() => {
+    if (player.isValid) safe("alcanzarte", () => followOwner(player));
+  }, 20);
+});
+
+world.afterEvents.playerPlaceBlock.subscribe((event) => {
+  safe("cofre de ender", () => noticeEnderChest(event.player, event.block));
+}, { blockTypes: ["minecraft:ender_chest"] });
 
 world.afterEvents.dataDrivenEntityTrigger.subscribe((event) => {
   const rocco = event.entity;

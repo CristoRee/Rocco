@@ -25,10 +25,13 @@ function portrait(rocco) {
   return "textures/ui/rocco/cara_" + (FACES[i] ?? calmFace(rocco));
 }
 
+const TRIPS = { air: "flying", boat: "rowing", under: "diving", ride: "riding", surface: "floating" };
+
 /** Que esta haciendo, en una frase (RoccoMenu.status de Java). */
 export function status(rocco) {
   const r = rt(rocco);
   if (r.pose === "sleep") return "rocco.status.sleeping";
+  if (r.trip) return "rocco.status." + TRIPS[r.trip.kind];
   if (r.task === "share") return "rocco.status.sharing";
   if (trucoOf(rocco)) return "rocco.status.truco";
   const scene = cooking(rocco);

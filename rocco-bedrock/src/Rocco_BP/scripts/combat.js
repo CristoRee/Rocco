@@ -1,16 +1,15 @@
-// Pelear, el equipo (armadura y armas que se ven en el modelo) y la tumba.
+// Pelear y el equipo (armadura y armas que se ven en el modelo).
 //
 // El equipo se guarda en Rocco como ids de items. Lo que se ve lo eligen las propiedades
 // rocco:armor_*, rocco:weapon y rocco:shield (los controladores de dibujo usan la textura de
 // cada material, como RoccoGearLayer de Java).
 import { system, ItemStack, EnchantmentType } from "@minecraft/server";
 import { ARMOR_MATERIALS, WEAPON_KINDS, WEAPON_MATERIALS } from "./gen/anims.js";
-import { rt, play, say, setFace, data, setData, json, setJson, owner, ownerId, state, setState, sound, particle, cutAnim } from "./rocco.js";
+import { rt, play, say, setFace, data, setData, json, setJson, ownerId, state, sound } from "./rocco.js";
 import { line } from "./offline.js";
-import { now, choice, safe } from "./util.js";
+import { now, safe } from "./util.js";
 import { giveToPlayer, roccoTool } from "./items.js";
-import { clearTask, showOff, stopAll } from "./activities.js";
-import { closeLid } from "./lid.js";
+import { showOff, stopAll } from "./activities.js";
 import { pauseErrand } from "./errand.js";
 import { dropCooking } from "./cooking.js";
 import { trucoOf, end as endTruco } from "./truco/session.js";
@@ -240,7 +239,7 @@ export function onRoccoHurt(rocco, amount, source) {
   dropCooking(rocco);
   // En pleno trabajo lo deja un momento para defenderse, y despues sigue.
   pauseErrand(rocco);
-  stopAll(rocco, { keepErrand: true });
+  stopAll(rocco, { keepErrand: true, keepTrip: true });
   if (attacker) shove(rocco, attacker);
   const heavy = amount >= 4;
   play(rocco, heavy ? "hurt" : "hurt_light");
@@ -276,67 +275,5 @@ export function onFightEnded(rocco) {
   if (r.inFight) {
     r.inFight = false;
     say(rocco, line("combat_win"), "smug");
-  }
-}
-
-// ---------------------------------------------------------------- la tumba
-
-const GRAVE_POSES = ["feet", "hand", "head"];
-
-export function onDied(rocco) {
-  if (state(rocco) === "grave") return;
-  const r = rt(rocco);
-  if (r.lid) closeLid(rocco, true);
-  if (r.errand) r.errand.cancel("died");
-  clearTask(rocco);
-  r.scene = null;
-  r.pose = "stand";
-  setState(rocco, "grave");
-  const pose = choice(GRAVE_POSES);
-  r.gravePose = pose;
-  safe("pose", () => rocco.setDynamicProperty("rocco:grave_pose", pose));
-  setFace(rocco, "dizzy", 0);
-  const ticks = play(rocco, "death");
-  sound(rocco, "rocco.grave_burst", 0.8);
-  system.runTimeout(() => {
-    if (!rocco.isValid || state(rocco) !== "grave") return;
-    play(rocco, "grave_" + pose);
-    rt(rocco).animUntil = Number.MAX_SAFE_INTEGER;
-    setFace(rocco, "sleep", 0);
-    const o = owner(rocco);
-    if (o) o.sendMessage({ translate: "rocco.grave.notice" });
-  }, ticks);
-}
-
-/** El dueño lo desentierra. */
-export function rise(rocco) {
-  if (state(rocco) !== "grave") return;
-  const pose = rocco.getDynamicProperty("rocco:grave_pose") || "feet";
-  setState(rocco, "rising");
-  cutAnim(rocco);
-  const ticks = play(rocco, "grave_rise_" + pose);
-  sound(rocco, "rocco.grave_burst", 0.8);
-  particle(rocco, "rocco:dirt_clod", { x: 0, y: 0.2, z: 0 });
-  system.runTimeout(() => {
-    if (!rocco.isValid) return;
-    setState(rocco, "active");
-    safe("vida", () => {
-      const h = rocco.getComponent("minecraft:health");
-      if (h) h.resetToMaxValue();
-    });
-    rocco.triggerEvent("rocco:wake");
-    applyTargets(rocco, targetsOf(rocco));
-    cutAnim(rocco);
-    setFace(rocco, "happy", 0);
-    say(rocco, line("grave_back"), "cheer");
-  }, ticks);
-}
-
-export function restoreGrave(rocco) {
-  if (state(rocco) === "grave") {
-    const pose = rocco.getDynamicProperty("rocco:grave_pose") || "feet";
-    play(rocco, "grave_" + pose);
-    rt(rocco).animUntil = Number.MAX_SAFE_INTEGER;
-    setFace(rocco, "sleep", 0);
   }
 }

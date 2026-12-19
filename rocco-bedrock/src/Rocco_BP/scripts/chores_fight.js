@@ -2,7 +2,7 @@
 // (RoccoActions de Java: attack, eat, drinkPotion, equip y open).
 import { ItemStack } from "@minecraft/server";
 import { play, rt, say, setFace, sound, ownerId } from "./rocco.js";
-import { dist2, now, safe } from "./util.js";
+import { dist2, now, safe, tamed } from "./util.js";
 import { line } from "./offline.js";
 import { goTo, lookTo, halt } from "./walk.js";
 import { gesture, rest, show, tell } from "./errand.js";
@@ -32,8 +32,7 @@ function around(rocco, player, radius = 24) {
 
 /** Aldeanos, bichos con nombre y mascotas: son de alguien. */
 function somebodys(e) {
-  return !!e.nameTag || /villager|wandering_trader/.test(e.typeId) || e.typeId === "minecraft:player"
-    || safe("manso", () => e.getComponent("minecraft:tameable")?.isTamed) === true;
+  return !!e.nameTag || /villager|wandering_trader/.test(e.typeId) || e.typeId === "minecraft:player" || tamed(e);
 }
 
 // ---------------------------------------------------------------- atacar

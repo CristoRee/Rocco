@@ -7,6 +7,7 @@ import { line } from "./offline.js";
 import { closeLid } from "./lid.js";
 import { stopShare } from "./share.js";
 import { dropCooking } from "./cooking.js";
+import { endTrip, hopOff } from "./travel.js";
 import { now, chance, dist2, safe } from "./util.js";
 import { giveToPlayer, countItem, roccoHolds, SHOWN_COLA } from "./items.js";
 
@@ -23,6 +24,11 @@ function timed(rocco, anim, cues) {
 }
 
 export function busy(rocco) {
+  return !!rt(rocco).trip || occupied(rocco);
+}
+
+/** Haciendo algo, sin contar que te este acompañando por el agua o el aire. */
+export function occupied(rocco) {
   const r = rt(rocco);
   return !!r.task || !!r.scene || !!r.lid || !!r.errand || r.pose !== "stand";
 }
@@ -95,6 +101,8 @@ export function colaReady(rocco) {
 }
 
 /** Rocco se toma una (de su cuenta: no gasta las tuyas). */
+export const colaTooSoon = (rocco) => now() - (rt(rocco).lastCola ?? -COLA_COOLDOWN) < COLA_COOLDOWN;
+
 export function drinkCola(rocco) {
   if (busy(rocco)) return false;
   const ticks = play(rocco, "cola_drink");
@@ -231,12 +239,26 @@ export function poseAnim(rocco) {
  */
 export function makeRoom(rocco) {
   const r = rt(rocco);
+  if (!comeDown(rocco)) return false;
   if (!interrupt(rocco)) {
     say(rocco, line("cook_already"), "bored");
     return false;
   }
   if (r.lid) closeLid(rocco, true);
   if (r.errand) r.errand.cancel("order");
+  return true;
+}
+
+/** Acompañandote: de la montura se baja y del agua sale; volando, buceando o en el barquito no puede (lo dice). */
+export function comeDown(rocco) {
+  const trip = rt(rocco).trip;
+  if (!trip) return true;
+  if (trip.kind === "ride") hopOff(rocco);
+  else if (trip.kind === "surface") endTrip(rocco);
+  else {
+    say(rocco, line("travel_busy"), "bored");
+    return false;
+  }
   return true;
 }
 
@@ -262,9 +284,11 @@ export function showOff(rocco, anim) {
 }
 
 /** Rocco deja lo que estaba haciendo (sin tocar las escenas largas, que cierran solas). */
-export function stopAll(rocco, { keepErrand = false } = {}) {
+export function stopAll(rocco, { keepErrand = false, keepTrip = false } = {}) {
   const r = rt(rocco);
   if (r.lid) closeLid(rocco, true);
+  // Un golpe en pleno vuelo no lo tira: sigue viajando con vos.
+  if (r.trip && !keepTrip) endTrip(rocco);
   if (r.task === "share") stopShare(rocco, true);
   if (r.errand && !keepErrand) r.errand.cancel("stop");
   clearTask(rocco);

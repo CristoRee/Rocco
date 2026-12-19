@@ -80,6 +80,10 @@ def build_geometry():
         names.add(adjust)
     model["bones"].append({"name": "rightItem", "parent": "rocco_tool", "pivot": list(model["bones"][-2]["pivot"])})
     names.add("rightItem")
+    # Por afuera de todo: con este se inclina volando y se acomoda en la montura (client_gen.travel_bone).
+    model["bones"].insert(0, {"name": "viaje", "pivot": [0, 10.4, 0]})
+    next(b for b in model["bones"] if b["name"] == "root")["parent"] = "viaje"
+    names.add("viaje")
     missing = [n for n in rocco_data.LOCATORS if n not in names]
     if missing:
         raise SystemExit("faltan huesos localizadores en el modelo: " + ", ".join(missing))
@@ -428,7 +432,7 @@ def run_simulation():
         write_json(os.path.join(folder, "package.json"), {"name": "@minecraft/" + module, "type": "module", "main": "index.js"})
         shutil.copyfile(os.path.join(test, fake), os.path.join(folder, "index.js"))
     write_json(os.path.join(work, "package.json"), {"type": "module"})
-    for name in ("sim.mjs", "chores.mjs"):
+    for name in ("sim.mjs", "chores.mjs", "travel_sim.mjs"):
         shutil.copyfile(os.path.join(test, name), os.path.join(work, name))
     result = subprocess.run(["node", "sim.mjs"], cwd=work)
     shutil.rmtree(work, ignore_errors=True)

@@ -114,7 +114,7 @@ export class Entity {
     this.components = {};
     if (typeId === "rocco:rocco") {
       Object.assign(this.props, { "rocco:anim": 0, "rocco:seq": 0, "rocco:face": 0, "rocco:talk": false, "rocco:eating": false, "rocco:plant": true, "rocco:safe": true,
-        "rocco:pack": 0, "rocco:garden": false, "rocco:mate": false, "rocco:bits": 0, "rocco:armor_head": 0, "rocco:armor_chest": 0,
+        "rocco:pack": 0, "rocco:garden": false, "rocco:gone": false, "rocco:tilt": 0, "rocco:mount": 0, "rocco:mate": false, "rocco:bits": 0, "rocco:armor_head": 0, "rocco:armor_chest": 0,
         "rocco:armor_legs": 0, "rocco:armor_feet": 0, "rocco:weapon": 0, "rocco:weapon_mat": 0, "rocco:shield": false });
       this.components["minecraft:inventory"] = { container: new Container(216) };
       this.components["minecraft:health"] = health(20);
@@ -143,6 +143,7 @@ export class Entity {
       this.mainhand = "rocco:" + loot[1];
       return { successCount: 1 };
     }
+    if (!m && /^tickingarea /.test(cmd)) return { successCount: 1 };
     if (!m) throw new Error("comando no simulado: " + cmd);
     this.mainhand = m[1] === "air" ? undefined : m[1];
     return { successCount: 1 };
@@ -157,6 +158,12 @@ export class Entity {
   getDynamicProperty(k) { return this.dyn[k]; }
   setDynamicProperty(k, v) { if (!this.isValid) throw new Error("entidad invalida"); this.dyn[k] = v; }
   getComponent(id) {
+    if (id === "minecraft:riding") return this.ridingOn ? { entityRidingOn: this.ridingOn } : undefined;
+    if (id === "minecraft:rideable" && (this.typeId === "minecraft:player" || this.typeId === "minecraft:wolf")) {
+      const seat = this;
+      return { addRider: (e) => { e.ridingOn = seat; return true; }, ejectRider: (e) => { e.ridingOn = undefined; }, getRiders: () => seat.dimension.entities.filter((e) => e.ridingOn === seat) };
+    }
+    if (id === "minecraft:is_saddled") return this.saddled ? {} : undefined;
     if (id === "minecraft:is_baby") return this.baby ? {} : undefined;
     if (id === "minecraft:type_family") return { hasTypeFamily: (f) => f === "monster" && /zombie|skeleton|creeper/.test(this.typeId) };
     if (id === "minecraft:is_sheared") return this.sheared ? {} : undefined;
@@ -165,7 +172,12 @@ export class Entity {
   getRotation() { return { ...this.rotation }; }
   lookAt() {}
   applyKnockback() {}
-  clearVelocity() {}
+  clearVelocity() { this.velocity = { x: 0, y: 0, z: 0 }; }
+  applyImpulse(v) {
+    if (!Number.isFinite(v.x + v.y + v.z)) throw new Error("envion roto");
+    this.velocity = { ...v };
+  }
+  getVelocity() { return this.velocity ?? { x: 0, y: 0, z: 0 }; }
   tryTeleport(loc, opts) { this.teleport(loc, opts); return true; }
   triggerEvent(e) {
     if (!this.isValid) throw new Error("entidad invalida");
@@ -185,6 +197,7 @@ export class Entity {
     return true;
   }
   addEffect() {}
+  removeEffect() {}
 }
 
 function health(max) {
@@ -197,6 +210,8 @@ export class Player extends Entity {
     this.name = name;
     this.isSneaking = false;
     this.isSleeping = false;
+    this.isGliding = false;
+    this.isFlying = false;
     this.inbox = [];
     this.components["minecraft:inventory"] = { container: new Container(36) };
     this.components["minecraft:health"] = health(20);
@@ -210,6 +225,8 @@ export class Player extends Entity {
     this.onScreenDisplay = { setActionBar: (t) => { this.actionbar = t; }, setHudVisibility: (v, e) => { this.hud = v; } };
   }
   getEntitiesFromViewDirection() { return []; }
+  getGameMode() { return "Survival"; }
+  getSpawnPoint() { return this.spawnPoint; }
   getHeadLocation() { return { x: this.location.x, y: this.location.y + 1.6, z: this.location.z }; }
   getBlockFromViewDirection() { return this.looking ? { block: this.dimension.getBlock(this.looking), face: "Up" } : undefined; }
   sendMessage(m) { const t = typeof m === "string" ? m : JSON.stringify(m); this.inbox.push(t); log.messages.push(this.name + " <- " + t); }
@@ -235,6 +252,7 @@ class Block {
   constructor(dimension, loc) { this.dimension = dimension; this.x = Math.floor(loc.x); this.y = Math.floor(loc.y); this.z = Math.floor(loc.z); this.key = keyOf(loc); }
   get permutation() { return this.dimension.blocks.get(this.key) ?? (this.y < 0 ? STONE : AIR); }
   get typeId() { return this.permutation.type.id; }
+  get location() { return { x: this.x, y: this.y, z: this.z }; }
   get isAir() { return this.typeId === "minecraft:air"; }
   get isLiquid() { return this.typeId === "minecraft:water"; }
   get isWaterlogged() { return false; }
@@ -269,6 +287,8 @@ class Dimension {
   }
   getTopmostBlock({ x, z }) { return this.getBlock({ x, y: -1, z }); }
   getLightLevel() { return 15; }
+  isChunkLoaded() { return true; }
+  runCommand(cmd) { if (!/^tickingarea (add circle -?\d+ -?\d+ -?\d+ 1 rocco\d+|remove rocco\d+)$/.test(cmd)) throw new Error("comando no simulado: " + cmd); return { successCount: 1 }; }
   getEntities(q) {
     return this.entities.filter((e) => e.isValid && (!q?.type || e.typeId === q.type) && (!q?.families || (q.families.includes("monster") && /zombie|skeleton|creeper/.test(e.typeId)))
       && (!q?.maxDistance || Math.hypot(e.location.x - q.location.x, e.location.y - q.location.y, e.location.z - q.location.z) <= q.maxDistance));
@@ -302,6 +322,7 @@ export const world = {
   getDynamicProperty: (k) => worldDyn[k],
   setDynamicProperty: (k, v) => { worldDyn[k] = v; },
   getTimeOfDay: () => 6000,
+  getDefaultSpawnLocation: () => ({ x: 40, y: 32767, z: 40 }),
   getLootTableManager: () => ({
     generateLootFromBlock: (b) => (LOOT[b.typeId] ?? (() => [new ItemStack(b.typeId, 1)]))(),
     getLootTable: (path) => ({ path }), generateLootFromTable: () => [new ItemStack("minecraft:cod", 1)],
@@ -309,6 +330,7 @@ export const world = {
   afterEvents: {
     playerSpawn: signal(), playerInteractWithEntity: signal(), entityHitEntity: signal(), entityHurt: signal(),
     dataDrivenEntityTrigger: signal(), entityRemove: signal(), entityHealthChanged: signal(), itemCompleteUse: signal(), playerLeave: signal(),
+    entityDie: signal(), playerDimensionChange: signal(), playerPlaceBlock: signal(),
   },
   beforeEvents: { playerLeave: signal(), chatSend: signal(), playerInteractWithEntity: signal() },
 };
@@ -348,6 +370,15 @@ export const options = { stuck: false };
 function physics() {
   for (const d of Object.values(dims)) {
     for (const e of d.entities) {
+      // El envion del viaje: con eso se mueve.
+      if (e.velocity && e.isValid) {
+        e.location = { x: e.location.x + e.velocity.x, y: e.location.y + e.velocity.y, z: e.location.z + e.velocity.z };
+        e.isOnGround = e.velocity.y <= 0 && d.getBlock({ ...e.location, y: e.location.y - 0.01 }).isLiquidBlocking();
+        if (e.isOnGround) e.location.y = Math.max(e.location.y, Math.ceil(e.location.y - 0.01));
+        e.isInWater = d.getBlock(e.location).typeId === "minecraft:water";
+        // Sin viaje tiene gravedad: en el agua se hunde.
+        if (e.isInWater && e.events.lastIndexOf("rocco:travel_end") > Math.max(...["air", "water", "horse", "wolf"].map((n) => e.events.lastIndexOf("rocco:travel_" + n)))) e.location.y -= 0.04;
+      }
       if (e.typeId !== "rocco:rocco" || !e.chasing || options.stuck) continue;
       const to = d.entities.find((x) => x.typeId === e.chasing)?.location;
       if (!to) continue;

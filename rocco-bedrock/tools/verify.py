@@ -49,7 +49,7 @@ def check(rp, bp):
             if c not in lines:
                 problems.append("%s: no hay frases '%s'" % (file, c))
         for k in set(re.findall(r'translate: "([a-z0-9_.:]+)"', text)) | set(re.findall(r'tr\("([a-z0-9_.]+)"', text)):
-            for lang, keys in ([] if k.endswith(".") else langs.items()):
+            for lang, keys in ([] if k.endswith(".") or k.startswith("entity.") else langs.items()):  # entity.*: textos del juego
                 if k not in keys:
                     problems.append("%s: texto %s falta en %s" % (file, k, lang))
     return problems

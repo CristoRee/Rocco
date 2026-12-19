@@ -9,11 +9,15 @@ import { reply, line } from "./offline.js";
 import { now, normalize, safe, dist2 } from "./util.js";
 import {
   stopAll, drinkMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy, makeRoom, interrupt,
+  comeDown, drinkCola, colaTooSoon,
 } from "./activities.js";
 import { shareMate } from "./share.js";
 import { startAsado, startTortas, stopCooking } from "./cooking.js";
 import { inviteTruco } from "./truco/session.js";
 import { doWork } from "./work.js";
+import { askDown, askForWolf, hopOff } from "./travel.js";
+import { callGrave } from "./grave.js";
+import { eatEnderChest } from "./ender.js";
 import { removeBackpack } from "./menu.js";
 import { unequipAll, gear } from "./combat.js";
 import { P } from "./gen/offline.js";
@@ -101,7 +105,7 @@ function heardInChat(playerId, text) {
   const player = world.getPlayers().find((p) => p.id === playerId);
   if (!player) return;
   const rocco = roccoOf(player);
-  if (!rocco || state(rocco) !== "active") return;
+  if (!rocco) return;
   const near = rocco.dimension.id === player.dimension.id && dist2(rocco.location, player.location) < 16 * 16;
   if (!near && !/^\s*@?rocco\b/i.test(text)) return;
   hear(rocco, player, text, false);
@@ -116,6 +120,8 @@ export async function hear(rocco, player, message, echo = true) {
   if (echo) safe("eco", () => player.sendMessage("§7<" + player.name + "> " + text));
   if (state(rocco) !== "active") {
     if (state(rocco) === "plant") player.sendMessage({ translate: "rocco.chat.asleep" });
+    // Llamarlo trae su tumba al lado tuyo.
+    else if (ownerId(rocco) === player.id && (P.CALL.test(normalize(text)) || P.FAR_CALL.test(normalize(text)))) callGrave(rocco, player);
     return;
   }
   const normalized = normalize(text);
@@ -163,20 +169,33 @@ function keepsGoing(rocco, verb) {
   return !!r.scene && ["parar", "parar_cocina", "asado", "tortas_fritas"].includes(verb);
 }
 
+/** Montado solo sigue con lo que no necesita el piso; para lo demas se baja primero (como en Java). */
+const KEEPS_RIDING = new Set(["seguir", "esperar", "quedarse", "parar", "bajar", "montar_lobo", "recordar_lugar", "olvidar_lugar", "receta",
+  "teletransportarse", "venir", "aparecer", "cofre", "donde_guardo", "cofre_cosecha", "comprar", "vender"]);
+/** Estas no se pueden volando, buceando ni en el barquito. */
+const ON_FOOT = new Set(["dar_cola", "mate", "cebar_mate", "bailar", "aplaudir", "saludar", "festejar", "asado", "tortas_fritas", "jugar_truco",
+  "truco", "sentarse", "dormir"]);
+
+/** Bedrock no le deja ver a un complemento lo que ofrecen los aldeanos. */
+const NO_TRADING = "Con los aldeanos de aca no me entiendo: no me muestran los precios. Comercia vos, que yo te miro las esmeraldas.";
+
 export function doVerb(rocco, player, verb, arg) {
+  if (rt(rocco).trip?.kind === "ride" && !KEEPS_RIDING.has(verb)) hopOff(rocco);
+  if (ON_FOOT.has(verb) && !comeDown(rocco)) return;
   if (!keepsGoing(rocco, verb)) interrupt(rocco);
   switch (verb) {
     case "seguir":
       if (rt(rocco).pose !== "stand") standUp(rocco);
       setData(rocco, "follow", true);
       rt(rocco).errand?.cancel("order");
-      safe("seguir", () => rocco.triggerEvent("rocco:follow"));
+      // De viaje no hace falta: cuando vuelve a caminar toma las metas que correspondan.
+      if (!rt(rocco).trip) safe("seguir", () => rocco.triggerEvent("rocco:follow"));
       return;
     case "esperar":
     case "quedarse":
       setData(rocco, "follow", false);
       rt(rocco).errand?.cancel("order");
-      safe("quedarse", () => rocco.triggerEvent("rocco:stay"));
+      if (!rt(rocco).trip) safe("quedarse", () => rocco.triggerEvent("rocco:stay"));
       return;
     case "cofre":
       // Un complemento no puede abrir un cofre por su cuenta: se abre al tocarlo.
@@ -184,7 +203,7 @@ export function doVerb(rocco, player, verb, arg) {
       return;
     case "parar":
       if (stopCooking(rocco)) return;
-      stopAll(rocco);
+      stopAll(rocco, { keepTrip: true });
       return;
     case "parar_cocina":
       if (!stopCooking(rocco)) say(rocco, line("cook_not_cooking"), "bored");
@@ -193,6 +212,32 @@ export function doVerb(rocco, player, verb, arg) {
     case "venir":
     case "aparecer":
       teleportToOwner(rocco);
+      return;
+    case "montar_lobo":
+      if (rt(rocco).trip) say(rocco, line("travel_busy"), "bored");
+      else if (!askForWolf(rocco)) say(rocco, line("wolf_none"), "bored");
+      else {
+        rt(rocco).errand?.cancel("order");
+        say(rocco, line("wolf_ack"), "cheer");
+      }
+      return;
+    case "bajar":
+      if (!askDown(rocco)) say(rocco, line("ride_down_none"), "bored");
+      return;
+    case "comer_cofre_ender":
+      eatEnderChest(rocco, player);
+      return;
+    case "comprar":
+    case "vender":
+      say(rocco, NO_TRADING, "bored");
+      return;
+    case "tomar_roco_cola":
+      if (rt(rocco).trip || rocco.isInWater) say(rocco, line("celebrate_cant"), "bored");
+      else if (colaTooSoon(rocco)) say(rocco, line("cola_cooldown"), "smug");
+      else if (makeRoom(rocco)) {
+        say(rocco, line(arg === "coca" ? "cola_coca" : "cola_request"), "happy");
+        drinkCola(rocco);
+      }
       return;
     case "dar_cola":
       giveCola(rocco, player);
@@ -256,6 +301,7 @@ export function doVerb(rocco, player, verb, arg) {
 export function teleportToOwner(rocco) {
   const o = owner(rocco);
   if (!o) return;
+  if (rt(rocco).trip?.kind === "ride") return;
   if (busy(rocco)) stopAll(rocco);
   magicPuff(rocco.dimension, rocco.location);
   const dir = o.getViewDirection();

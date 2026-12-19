@@ -253,6 +253,8 @@ export function burst(dimension, id, at, count, spread) {
 
 /** El puff de magia con el que aparece y desaparece. */
 export function magicPuff(dimension, at) {
+  // Lo llamaste desde muy lejos: alla no hay nadie para verla (y el juego se queja).
+  if (!dimension.isChunkLoaded(at)) return;
   burst(dimension, "rocco:magic_burst_one", { x: at.x, y: at.y + 0.6, z: at.z }, 6, [0.25, 0.2, 0.25]);
 }
 
