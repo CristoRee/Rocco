@@ -68,6 +68,7 @@ public final class OfflineRocco
     private static final Pattern TILL = Pattern.compile("\\b(ara|arar|arame|labra|labrar)\\b|\\bprepara(me)? la tierra\\b");
     private static final Pattern CHOP = Pattern.compile("\\b(tala\\w*|corta\\w*|hacha\\w*)\\b.*\\b(arbol\\w*|tronco\\w*|madera)\\b|\\btala(lo|me)?\\b");
     private static final Pattern LIGHT = Pattern.compile("\\b(ilumina\\w*|alumbra\\w*)\\b|\\bpone(me)? antorchas\\b");
+    private static final Pattern OVEN = Pattern.compile("\\b(en|al|con|in|on|no|na) (el |un |tu |the |a |o )?(horno|hornito|furnace|oven|forno)\\b");
     private static final Pattern COOK = Pattern.compile("\\b(cocina\\w*|asa|asar|asame|asalo|asala|hornea\\w*|funde|fundi|fundir|derreti\\w*)\\b(.*)");
     private static final Pattern CRAFT = Pattern.compile("\\b(craftea\\w*|craftear|fabrica\\w*|haceme|hace|hacete|haz|hazme|arma|armame|construi|construime|construye|construyeme)\\b(.*)");
     // "Donde guardaste?", "donde dejaste la cosecha?", "donde esta lo que cosechaste?".
@@ -772,7 +773,8 @@ public final class OfflineRocco
         {
             return new Answer("", RoccoExpression.HAPPY, "tortas_fritas", "");
         }
-        if (ASADO.matcher(text).find())
+        // Si nombra el horno, va al horno ("cocina la carne en el horno").
+        if (ASADO.matcher(text).find() && !OVEN.matcher(text).find())
         {
             return new Answer("", RoccoExpression.HAPPY, "asado", "");
         }
@@ -784,7 +786,7 @@ public final class OfflineRocco
         Matcher cook = COOK.matcher(text);
         if (cook.find())
         {
-            return act("cook_ack", RoccoExpression.HAPPY, "cocinar", cook.group(2).trim());
+            return act("cook_ack", RoccoExpression.HAPPY, "cocinar", OVEN.matcher(cook.group(2)).replaceAll(" ").trim());
         }
 
         Matcher take = TAKE.matcher(text);
