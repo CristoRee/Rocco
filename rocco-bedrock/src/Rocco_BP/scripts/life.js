@@ -6,6 +6,7 @@ import {
   particle, data, setData, animBusy, calmFace, roccoOf,
 } from "./rocco.js";
 import { line } from "./offline.js";
+import { busyTalking, chatter, greet } from "./brain.js";
 import { refreshTag, tickMood, tickBond } from "./mood.js";
 import { tickLid } from "./lid.js";
 import { tickShare } from "./share.js";
@@ -18,7 +19,7 @@ import { forgetTrip, tickTravel, tripAnim } from "./travel.js";
 import { busy, poseAnim, drinkMate, drinkCola, wave, sleep, standUp, clearTask } from "./activities.js";
 import { tickCooking } from "./cooking.js";
 import { showGear, applyTargets, targetsOf } from "./combat.js";
-import { fighting, stanceAnim, tickFight } from "./fight.js";
+import { fighting, stanceAnim, tickFight, tickThreats } from "./fight.js";
 import { tickCare } from "./care.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
@@ -96,7 +97,7 @@ function tickAwakening(rocco) {
   rocco.triggerEvent("rocco:wake");
   applyTargets(rocco, targetsOf(rocco));
   r.animUntil = 0;
-  say(rocco, line("awaken"), "smug");
+  if (!o || !greet(rocco, o)) say(rocco, line("awaken"), "smug");
   if (o) {
     system.runTimeout(() => {
       if (o.isValid) o.sendMessage({ translate: "rocco.welcome.hint" });
@@ -111,7 +112,7 @@ function idleChoice(rocco) {
   const t = now();
   if (t - r.lastIdle < MINUTE * 2) return;
   r.lastIdle = t + randInt(0, MINUTE);
-  if (busy(rocco) || animBusy(rocco) || fighting(rocco)) return;
+  if (busy(rocco) || animBusy(rocco) || fighting(rocco) || busyTalking(rocco)) return;
   // Como en Java: el mate es lo de siempre; el 3 % de las veces, una Roco Cola (con 10 minutos
   // como minimo entre una y otra).
   if (chance(0.03) && t - r.lastCola > MINUTE * 10) {
@@ -143,6 +144,7 @@ function spontaneous(rocco) {
   if (busy(rocco) || t - r.lastSaid < MINUTE) return;
   const o = owner(rocco);
   if (!o || o.dimension.id !== rocco.dimension.id || dist2(o.location, rocco.location) > 24 * 24) return;
+  if (chatter(rocco, o, Math.round((t - r.lastSaid) / MINUTE))) return;
   const health = o.getComponent("minecraft:health");
   const time = world.getTimeOfDay();
   let category;
@@ -255,6 +257,7 @@ function tickOne(rocco, t) {
     followOwnerSleep(rocco);
     tickCare(rocco);
     tickEnder(rocco, owner(rocco));
+    tickThreats(rocco);
     idleChoice(rocco);
     spontaneous(rocco);
   }

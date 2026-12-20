@@ -318,6 +318,7 @@ const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount
 }
 
 rocco = await import("./travel_sim.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, log, lastRocco, world, ItemStack }));
+await import("./brain_sim.mjs").then((m) => m.default({ p, rocco, overworld, run, inv, check, log, world, ItemStack, lastRocco, commands, touch }));
 await import("./chores.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, ui, log, options, lastRocco, world }));
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));

@@ -26,16 +26,26 @@ export function hasLentMate(player) {
   return false;
 }
 
-/** Despues de un sorbo queda en la mano el mate con menos. Devuelve cuantos sorbos lleva (1 a 3). */
-export function sipMate(player, stack) {
+/**
+ * Despues de un sorbo queda en la mano el mate con menos. Devuelve cuantos sorbos lleva (1 a 3). 'lost': era
+ * prestado y Rocco ya corto la ronda en pleno sorbo, no vuelve (quedaba un mate huerfano que no se podia devolver).
+ */
+export function sipMate(player, stack, lost = false) {
   const at = MATES.indexOf(stack.typeId);
   if (at < 0 || at > 2) return 0;
+  if (lost) {
+    takeLentMate(inventoryOf(player));
+    return 0;
+  }
   const next = new ItemStack(MATES[at + 1], 1);
   if (safe("marca", () => stack.getDynamicProperty(LENT)) === true) safe("marca", () => next.setDynamicProperty(LENT, true));
   if (!heldItem(player) || MATES.includes(heldItem(player).typeId)) setHeldItem(player, next);
   else giveToPlayer(player, next);
   return at + 1;
 }
+
+/** Cualquier mate, prestado o propio. */
+export const isMate = (stack) => !!stack && MATES.includes(stack.typeId);
 
 export function takeLentMate(container) {
   if (!container) return 0;

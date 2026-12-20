@@ -2,10 +2,10 @@
 // sus metas (data_gen.py); aca va lo demas: la postura, el daño en el tick justo de la animacion, el escudo,
 // el arco, la botella rota y el desgaste.
 import { system, ItemStack } from "@minecraft/server";
-import { cutAnim, owner, play, rt, say, setFace, state } from "./rocco.js";
+import { cutAnim, owner, ownerId, play, rt, say, setFace, state } from "./rocco.js";
 import { line } from "./offline.js";
-import { chance, dist2, now, safe } from "./util.js";
-import { equipFrom, gear, gearDetails, showGear, wearPart, weaponDamage } from "./combat.js";
+import { chance, dist2, now, safe, tamed } from "./util.js";
+import { equipFrom, gear, gearDetails, showGear, targetsOf, wearPart, weaponDamage } from "./combat.js";
 import { goTo, halt, lookTo } from "./walk.js";
 import { rest, startErrand } from "./errand.js";
 import { count, take } from "./bag.js";
@@ -24,7 +24,10 @@ const BOTTLE_CHANCE = 0.4;
 const RECOVER = 3; // despues de pegar, lo que tarda en levantar el escudo
 
 const ARROW = (stack) => /^minecraft:.*arrow$/.test(stack.typeId);
-const isMonster = (e) => !!safe("familia", () => e.getComponent("minecraft:type_family")?.hasTypeFamily("monster"));
+const family = (e, name) => !!safe("familia", () => e.getComponent("minecraft:type_family")?.hasTypeFamily(name));
+const isMonster = (e) => family(e, "monster");
+// El juego no deja que una mascota les pegue a estos (ni aunque los ataques vos): va el script.
+const PET_SHY = new Set(["minecraft:creeper", "minecraft:ghast"]);
 export const alive = (e) => !!e?.isValid && (safe("vida", () => e.getComponent("minecraft:health")?.currentValue) ?? 0) > 0;
 
 /** Animacion, cuanto dura, en que tick pega y cada cuanto puede volver a pegar. */
@@ -82,7 +85,7 @@ export function onTargetPicked(rocco) {
   if (state(rocco) !== "active" || r.walk !== undefined || r.fight) return;
   const recent = (hit) => hit && now() - hit.at < 60 && alive(hit.entity) && hit.entity.dimension.id === rocco.dimension.id;
   let target = [r.ownerHit, r.ownerHurtBy].find(recent)?.entity;
-  target ??= safe("cerca", () => rocco.dimension.getEntities({ location: rocco.location, maxDistance: 14, families: ["monster"], closest: 1 }))?.[0];
+  target ??= safe("cerca", () => rocco.dimension.getEntities({ location: rocco.location, maxDistance: 14, families: ["monster"], excludeTypes: [...PET_SHY], closest: 1 }))?.[0];
   if (target) startFight(rocco, target);
 }
 
@@ -90,6 +93,45 @@ export function onTargetPicked(rocco) {
 export function noteOwnerFight(rocco, entity, hurtBy) {
   if (entity.id === rocco.id || entity.typeId.startsWith("rocco:")) return;
   rt(rocco)[hurtBy ? "ownerHurtBy" : "ownerHit"] = { entity, at: now() };
+  // Las metas del juego a veces no lo toman (un creeper nunca; otros, si Rocco estaba en otra cosa): va igual.
+  system.runTimeout(() => safe("ayudarte", () => {
+    if (rocco.isValid && rt(rocco).fight?.target.id !== entity.id) charge(rocco, entity);
+  }), PET_SHY.has(entity.typeId) ? 1 : 15);
+}
+
+/** A quien puede atacar sin que se lo pidas: las casillas de su menu (RoccoCombat.mayAttack de Java). */
+export function mayAttack(rocco, target) {
+  if (!alive(target) || target.dimension.id !== rocco.dimension.id || family(target, "rocco") || target.typeId.startsWith("rocco:")) return false;
+  if (target.id === ownerId(rocco) || tamed(target)) return false;
+  const allowed = targetsOf(rocco);
+  if (target.typeId === "minecraft:player") return !!(allowed & 4) && !/creative|spectator/i.test(String(safe("modo", () => target.getGameMode())));
+  return !!(allowed & (isMonster(target) ? 1 : 2));
+}
+
+/** Va y lo pelea, si puede dejar lo que esta haciendo (sentado, tomando mate o bailando, si; trabajando o cocinando, no). */
+function charge(rocco, target) {
+  const r = rt(rocco);
+  if (state(rocco) !== "active" || r.errand || r.scene || r.trip || !mayAttack(rocco, target)) return false;
+  if (r.fight && alive(r.fight.target)) return false;
+  if (dist2(target.location, rocco.location) > GIVE_UP * GIVE_UP) return false;
+  return startErrand(rocco, owner(rocco), "fight", "fight", (errand) => brawl(rocco, errand, target));
+}
+
+/** Cada segundo: un creeper que se te viene encima. A los demas monstruos los busca el juego (hunt_hostiles). */
+export function tickThreats(rocco) {
+  const r = rt(rocco);
+  const boss = owner(rocco);
+  if (r.fight || r.errand || r.trip || r.scene || !boss || boss.dimension.id !== rocco.dimension.id || !(targetsOf(rocco) & 1)) return;
+  if (/creative|spectator/i.test(String(safe("modo", () => boss.getGameMode())))) return;
+  const creepers = safe("cerca", () => rocco.dimension.getEntities({ type: "minecraft:creeper", location: boss.location, maxDistance: 12 })) ?? [];
+  const eyes = boss.getHeadLocation();
+  const seen = creepers.filter((c) => {
+    const to = { x: c.location.x - eyes.x, y: c.location.y + 1 - eyes.y, z: c.location.z - eyes.z };
+    const len = Math.hypot(to.x, to.y, to.z);
+    return len < 1.5 || !safe("vista", () => rocco.dimension.getBlockFromRay(eyes, to, { maxDistance: len - 0.8, includePassableBlocks: false }));
+  });
+  seen.sort((a, b) => dist2(a.location, boss.location) - dist2(b.location, boss.location));
+  if (seen[0]) charge(rocco, seen[0]);
 }
 
 // ---------------------------------------------------------------- cada tick
@@ -203,9 +245,16 @@ function land(rocco, target, attack, pushed = false) {
   const left = target.getComponent("minecraft:health").currentValue;
   const boss = owner(rocco);
   // El golpe final va a tu nombre: asi suelta experiencia, como en Java.
-  const credit = left <= damage && boss && target.typeId !== "minecraft:player" && dist2(boss.location, rocco.location) < 48 * 48 ? boss : rocco;
+  const last = left <= damage && boss && target.typeId !== "minecraft:player" && dist2(boss.location, rocco.location) < 48 * 48;
+  // Los creepers ignoran a Rocco, como en Java: el golpe no lleva su firma, asi no se dan vuelta a explotarle.
+  const anonymous = target.typeId === "minecraft:creeper" && !last;
   const flying = target.getVelocity();
-  const hurt = safe("golpe", () => target.applyDamage(damage, { cause: "entityAttack", damagingEntity: credit }));
+  const hurt = safe("golpe", () => target.applyDamage(damage, anonymous ? { cause: "entityAttack" } : { cause: "entityAttack", damagingEntity: last ? boss : rocco }));
+  if (anonymous && hurt && target.isValid) {
+    const away = { x: target.location.x - rocco.location.x, z: target.location.z - rocco.location.z };
+    const d = Math.hypot(away.x, away.z) || 1;
+    safe("empujon", () => target.applyKnockback({ x: (away.x / d) * 0.45, z: (away.z / d) * 0.45 }, 0.32));
+  }
   if (pushed && target.isValid && target.typeId !== "minecraft:player") {
     safe("empujon", () => {
       target.clearVelocity();

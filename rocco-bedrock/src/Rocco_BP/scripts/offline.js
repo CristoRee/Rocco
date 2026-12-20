@@ -70,6 +70,17 @@ function order(rocco, text) {
   return null;
 }
 
+/**
+ * Con IA, solo las ordenes cortas y claras se resuelven aca (localOrder de Java): "consegui pan para nosotros" o
+ * "queres que te cebe uno?" tienen un verbo de orden, pero son charla y las contesta la IA.
+ */
+export function localOrder(rocco, message) {
+  const text = normalize(normalize(message).replace(/^[¿¡\s]+/, "").replace(P.LEADING_FILLER, ""));
+  if (!text || text.split(/\s+/).length > 10 || !P.COMMAND_START.test(text)) return null;
+  for (const not of [P.ABILITY_QUESTION, P.PAST_QUESTION, P.ABOUT_PLAYER, P.ASKS_OPINION, P.AMBIGUOUS_ORDER, P.NARRATION]) if (not.test(text)) return null;
+  return order(rocco, text);
+}
+
 /** La respuesta a lo que le escribieron: { text, face, verb, arg }. */
 export function reply(rocco, message) {
   const text = normalize(message);

@@ -131,7 +131,7 @@ export function* eat(rocco, errand, text, ask) {
   errand.fighting = true;
   const type = entityIn(text);
   if (/\b(todos|todas|mobs?|monstruos?|bichos malos|enemigos?|hostiles?)\b/.test(text)) {
-    const all = around(rocco, undefined, 12).filter((e) => monster(e) && !somebodys(e)).slice(0, 6);
+    const all = around(rocco, errand.player, 16).filter((e) => monster(e) && !somebodys(e)).slice(0, 6);
     if (!all.length) {
       tell(rocco, "attack_none", {}, "bored");
       return;
@@ -140,7 +140,7 @@ export function* eat(rocco, errand, text, ask) {
     return;
   }
   if (type) {
-    const victim = around(rocco, errand.player, 12).find((e) => e.typeId === type && (!somebodys(e) || (e.nameTag && text.includes(e.nameTag.toLowerCase()))));
+    const victim = around(rocco, errand.player).find((e) => e.typeId === type && (!somebodys(e) || (e.nameTag && text.includes(e.nameTag.toLowerCase()))));
     if (victim) yield* swallow(rocco, victim);
     else tell(rocco, "attack_none", {}, "think");
     return;

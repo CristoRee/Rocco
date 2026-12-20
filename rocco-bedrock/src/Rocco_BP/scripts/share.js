@@ -4,8 +4,8 @@
 import { rt, play, say, setFace, sound, cutAnim } from "./rocco.js";
 import { line } from "./offline.js";
 import { now, dist2, safe, playerById } from "./util.js";
-import { inventoryOf, lentMate, takeLentMate, heldItem, setHeldItem, isLentMate, hasLentMate } from "./items.js";
-import { busy, clearTask, comeNear } from "./activities.js";
+import { inventoryOf, lentMate, takeLentMate, heldItem, setHeldItem, isLentMate, isMate, hasLentMate } from "./items.js";
+import { busy, clearTask, comeNear, wave } from "./activities.js";
 import { hostileNear } from "./mood.js";
 
 // paso: [animacion, ticks, en bucle]
@@ -96,8 +96,28 @@ export function touchShare(rocco, player) {
     const inv = inventoryOf(player);
     if (heldItem(player) && inv && inv.emptySlotsCount === 0) say(rocco, line("mate_share_no_room"), "smug");
     else go(rocco, d, "give");
-  } else if (d.step === "wait" && isLentMate(heldItem(player))) go(rocco, d, "take");
+  } else if (d.step === "wait" && isMate(heldItem(player))) {
+    // El suyo, o uno tuyo si el prestado se perdio.
+    if (!isLentMate(heldItem(player)) && !hasLentMate(player)) setHeldItem(player, undefined);
+    go(rocco, d, "take");
+  }
   return true;
+}
+
+/** Tenes un mate suyo y la ronda ya se corto (un bicho, te fuiste, se cerro el mundo): igual te lo recibe. */
+export function takeBackMate(rocco, player) {
+  if (shareOf(rocco) || !isLentMate(heldItem(player))) return false;
+  takeLentMate(inventoryOf(player));
+  sound(rocco, "rocco.gift_seed", 0.4);
+  say(rocco, line("mate_share_thanks"), "happy");
+  if (!busy(rocco)) wave(rocco);
+  return true;
+}
+
+/** Esta esperando que ese jugador le devuelva el mate (o se lo esta pasando). */
+export function sharingWith(rocco, player) {
+  const d = shareOf(rocco);
+  return !!d && d.player === player.id;
 }
 
 /** El jugador tomo un sorbo del mate de Rocco (quedan 3 por mate). */

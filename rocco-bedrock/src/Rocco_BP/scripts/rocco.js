@@ -202,6 +202,17 @@ export function talkFor(rocco, ticks) {
   safe("boca", () => rocco.setProperty("rocco:talk", true));
 }
 
+let speakAloud = () => false;
+let plainName = () => "";
+/** speech.js: quien lo dice en voz alta y como se llaman las cosas en castellano (asi no se importan en circulo). */
+export function useSpeech(aloud, names) {
+  speakAloud = aloud;
+  plainName = names;
+}
+
+/** El mensaje en pedazos, como texto corrido: para la voz y para la IA. */
+const plainOf = (parts) => parts.map((p) => p.text ?? plainName(p.translate)).join("");
+
 /**
  * Rocco dice algo: le llega al dueño y a los que estan cerca, como en el chat de Java. 'parts': la misma
  * frase en pedazos, si adentro lleva nombres de cosas que el juego traduce (errand.js tell).
@@ -209,10 +220,17 @@ export function talkFor(rocco, ticks) {
  * @param {string} text
  * @param {string} [face]
  * @param {any[]} [parts]
+ * @param {{voice?: string, impression?: string}} [how] lo que dice la voz, si no es igual a lo escrito
  */
-export function say(rocco, text, face, parts) {
+export function say(rocco, text, face, parts, how = {}) {
   if (!text) return;
   const r = rt(rocco);
+  const plain = parts ? plainOf(parts) : text;
+  // Arrancando una orden: lo que diga se junta y sale en una sola respuesta (brain.js).
+  if (r.captured) {
+    r.captured.push({ plain, parts, face });
+    return;
+  }
   r.lastSaid = now();
   const who = "<" + displayName(rocco) + "> ";
   const line = parts ? { rawtext: [{ text: who }, ...parts] } : who + text;
@@ -223,8 +241,9 @@ export function say(rocco, text, face, parts) {
   const o = owner(rocco);
   if (o) near.add(o);
   for (const p of near) safe("mensaje", () => p.sendMessage(line));
-  talkFor(rocco, Math.min(160, Math.max(20, Math.round(text.length * 1.2))));
-  if (face) setFace(rocco, face, Math.min(200, Math.max(60, text.length * 2)));
+  // En voz alta, la boca se mueve con el audio; si no, un rato segun lo largo.
+  if (!speakAloud(rocco, how.voice ?? plain, near)) talkFor(rocco, Math.min(160, Math.max(20, Math.round(plain.length * 1.2))));
+  if (face) setFace(rocco, face, Math.min(300, Math.max(60, plain.length * 2)));
 }
 
 /** Un mensaje de estado (no es Rocco hablando): solo al dueño. */
@@ -274,11 +293,4 @@ export function tickLooks(rocco) {
 
 export function inSameDimension(a, b) {
   return a.dimension.id === b.dimension.id;
-}
-
-export function writeMemory(rocco, text) {
-  const memory = json(rocco, "memory", []);
-  memory.push(text);
-  while (memory.length > 30) memory.shift();
-  setJson(rocco, "memory", memory);
 }

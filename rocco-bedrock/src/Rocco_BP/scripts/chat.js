@@ -1,16 +1,18 @@
-// Hablar con Rocco: lo que le escribis (desde el menu o con /rocco:decir) y lo que hace con eso.
+// Hablar con Rocco: lo que le escribis o le decis por microfono, y lo que hace con eso.
 //
-// Con el paquete "Rocco IA" (solo en un servidor dedicado, ver LEEME) la respuesta la arma la IA;
-// si no esta, o tarda mas de lo que corresponde, contesta con sus frases propias, como en Java.
+// Las ordenes claras las hace siempre solo y al toque. Lo demas lo contesta la IA (brain.js) si esta la app de
+// voz e IA o el paquete Rocco IA; si no, sus frases propias, como en Java.
 import { system, world } from "@minecraft/server";
-import { rt, say, setFace, owner, play, data, setData, writeMemory, state, displayName, roccoOf, ownerId, magicPuff } from "./rocco.js";
+import { rt, say, owner, play, setData, state, roccoOf, ownerId, magicPuff } from "./rocco.js";
 import { addTrust } from "./mood.js";
-import { reply, line } from "./offline.js";
+import { localOrder, reply, line } from "./offline.js";
+import { aiReady, ask, obey, onPack, remember, useVerbs } from "./brain.js";
 import { now, normalize, safe, dist2 } from "./util.js";
 import {
   stopAll, drinkMate, giveCola, dance, clap, celebrate, wave, sit, sleep, standUp, busy, makeRoom, interrupt,
-  comeDown, drinkCola, colaTooSoon,
+  drinkCola, colaTooSoon,
 } from "./activities.js";
+import { closeLid } from "./lid.js";
 import { shareMate } from "./share.js";
 import { startAsado, startTortas, stopCooking } from "./cooking.js";
 import { inviteTruco } from "./truco/session.js";
@@ -24,96 +26,40 @@ import { removeBackpack } from "./menu.js";
 import { unequipAll, gear } from "./combat.js";
 import { P } from "./gen/offline.js";
 
-// ---------------------------------------------------------------- el puente con la IA
-
-const AI_TIMEOUT = 20 * 8;
-let aiSeenUntil = 0;
-const pending = new Map();
-let nextId = 1;
-
-export function aiAvailable() {
-  return now() < aiSeenUntil;
-}
-
-let aiError = "";
-
-export function aiStatus() {
-  return aiAvailable() ? aiError : null;
-}
-
-export function onScriptEvent(id, message) {
-  if (id === "rocco:ia_hola") {
-    aiSeenUntil = now() + 20 * 90;
-    aiError = message.startsWith("error:") ? message.slice(6) : "";
-    return;
-  }
-  // Le escribieron en el chat (lo manda el paquete de la IA, que es el unico que lo puede leer).
-  if (id === "rocco:ia_chat") {
-    let msg;
-    try {
-      msg = JSON.parse(message);
-    } catch {
-      return;
-    }
-    heardInChat(msg.jugador, String(msg.texto || ""));
-    return;
-  }
-  if (id !== "rocco:ia_respuesta") return;
-  let answer;
-  try {
-    answer = JSON.parse(message);
-  } catch {
-    return;
-  }
-  const waiting = pending.get(answer.id);
-  if (!waiting) return;
-  pending.delete(answer.id);
-  waiting(answer);
-}
-
-function askAi(rocco, playerName, text) {
-  return new Promise((resolve) => {
-    const id = nextId++;
-    const timer = system.runTimeout(() => {
-      if (pending.delete(id)) resolve(null);
-    }, AI_TIMEOUT);
-    pending.set(id, (answer) => {
-      system.clearRun(timer);
-      resolve(answer);
-    });
-    const memory = (() => {
-      try {
-        return JSON.parse(String(rocco.getDynamicProperty("rocco:memory") ?? "[]")).slice(-6);
-      } catch {
-        return [];
-      }
-    })();
-    const payload = JSON.stringify({
-      id,
-      jugador: playerName,
-      texto: text.slice(0, 400),
-      modo: data(rocco, "mode", "chill"),
-      nombre: displayName(rocco),
-      memoria: memory,
-      hora: rocco.dimension.id,
-    }).slice(0, 1900);
-    safe("pedido a la IA", () => system.sendScriptEvent("rocco:ia_pedido", payload));
-  });
-}
-
 // ---------------------------------------------------------------- lo que le dijeron
 
-function heardInChat(playerId, text) {
-  const player = world.getPlayers().find((p) => p.id === playerId);
-  if (!player) return;
-  const rocco = roccoOf(player);
-  if (!rocco) {
-    if (/^\s*@?rocco\b/i.test(text)) callFromAfar(player, text, false);
+const HEARING = 24;
+
+/** Lo que llega del paquete Rocco IA (servidores): respuestas y lo que se escribio en el chat. */
+export function onScriptEvent(id, message) {
+  if (id !== "rocco:ia_chat") {
+    onPack(id, message);
     return;
   }
-  const near = rocco.dimension.id === player.dimension.id && dist2(rocco.location, player.location) < 16 * 16;
-  if (!near && !/^\s*@?rocco\b/i.test(text)) return;
-  hear(rocco, player, text, false);
+  const { jugador, texto } = safe("chat", () => JSON.parse(message)) ?? {};
+  const player = world.getPlayers().find((p) => p.id === jugador);
+  if (player) heardInChat(player, String(texto ?? ""));
+}
+
+/** Lo que el jugador escribio en el chat del juego. */
+export function heardInChat(player, text) {
+  if (!text.trim() || text.startsWith("/")) return;
+  const rocco = roccoOf(player);
+  const named = /^\W*rocco\b/i.test(text);
+  if (!rocco) {
+    if (named) callFromAfar(player, text, false);
+    return;
+  }
+  const near = rocco.dimension.id === player.dimension.id && dist2(rocco.location, player.location) < HEARING * HEARING;
+  if (near || named) hear(rocco, player, text, false);
+}
+
+/** Lo que dijo por el microfono: no hace falta nombrarlo. */
+export function heardByVoice(player, text) {
+  safe("eco", () => player.sendMessage("§7<" + player.name + "> " + text));
+  const rocco = roccoOf(player);
+  if (rocco) hear(rocco, player, text, false);
+  else callFromAfar(player, text, false);
 }
 
 const CALLS = /\b(come|here|teleport|follow|vem|venha|volta)\b/;
@@ -133,12 +79,10 @@ export function callFromAfar(player, text, echo = true) {
   }
 }
 
-export async function hear(rocco, player, message, echo = true) {
+export function hear(rocco, player, message, echo = true) {
   const text = String(message || "").trim();
   // Se pudo haber ido entre que escribio y ahora (el comando corre un tick despues).
   if (!text || !player.isValid || !rocco.isValid) return;
-  // El nombre se guarda ahora: si el jugador se va mientras Rocco piensa, ya no se puede leer.
-  const name = player.name;
   if (echo) safe("eco", () => player.sendMessage("§7<" + player.name + "> " + text));
   if (state(rocco) !== "active") {
     if (state(rocco) === "plant") player.sendMessage({ translate: "rocco.chat.asleep" });
@@ -161,28 +105,16 @@ export async function hear(rocco, player, message, echo = true) {
     setData(rocco, "quiet_until", 0);
   }
   if (ownerId(rocco) === player.id) addTrust(rocco, 2);
-  const offline = reply(rocco, text);
-  // Las ordenes se hacen siempre igual (rapido y sin gastar IA), como el atajo de Java.
-  if (offline.verb) {
-    if (offline.text) say(rocco, offline.text, offline.face);
-    doVerb(rocco, player, offline.verb, offline.arg);
+  // Con IA se filtra mas fino: lo que no es una orden clara lo entiende ella.
+  const offline = aiReady(player) ? localOrder(rocco, text) : reply(rocco, text);
+  if (offline?.verb) {
+    obey(rocco, player, text, offline);
     return;
   }
-  if (aiAvailable()) {
-    const r = rt(rocco);
-    r.thinkUntil = now() + AI_TIMEOUT;
-    setFace(rocco, "think", AI_TIMEOUT);
-    const answer = await askAi(rocco, name, text);
-    r.thinkUntil = 0;
-    if (!rocco.isValid) return;
-    if (answer && answer.texto) {
-      say(rocco, answer.texto, answer.cara || "happy");
-      if (answer.accion && player.isValid) doVerb(rocco, player, answer.accion, answer.arg || "");
-      writeMemory(rocco, name + ": " + text.slice(0, 80) + " | Rocco: " + String(answer.texto).slice(0, 80));
-      return;
-    }
-  }
-  say(rocco, offline.text, offline.face);
+  if (ask(rocco, player, text)) return;
+  const own = offline ?? reply(rocco, text);
+  say(rocco, own.text, own.face);
+  remember(rocco, text, own.text);
 }
 
 // ---------------------------------------------------------------- las ordenes
@@ -208,8 +140,12 @@ const NO_TRADING = "Con los aldeanos de aca no me entiendo: no me muestran los p
 
 export function doVerb(rocco, player, verb, arg) {
   if (rt(rocco).trip?.kind === "ride" && !KEEPS_RIDING.has(verb)) hopOff(rocco);
-  if (ON_FOOT.has(verb) && !comeDown(rocco)) return;
-  if (!keepsGoing(rocco, verb)) interrupt(rocco);
+  // Con la tapa abierta (o recien cerrada) tambien obedece: la cierra y va.
+  if (rt(rocco).lid && verb !== "cofre") closeLid(rocco, true);
+  if (ON_FOOT.has(verb) && !keepsGoing(rocco, verb)) {
+    if (!makeRoom(rocco)) return;
+    if (rt(rocco).pose !== "stand" && verb !== "sentarse" && verb !== "dormir") standUp(rocco);
+  } else if (!keepsGoing(rocco, verb)) interrupt(rocco);
   switch (verb) {
     case "seguir":
       if (rt(rocco).pose !== "stand") standUp(rocco);
@@ -278,15 +214,11 @@ export function doVerb(rocco, player, verb, arg) {
     case "bailar":
     case "aplaudir":
     case "saludar":
-      if (!makeRoom(rocco)) return;
-      if (rt(rocco).pose !== "stand") standUp(rocco);
       if (verb === "bailar") dance(rocco);
       else if (verb === "aplaudir") clap(rocco);
       else wave(rocco);
       return;
     case "festejar":
-      if (!makeRoom(rocco)) return;
-      if (rt(rocco).pose !== "stand") standUp(rocco);
       if (!celebrate(rocco)) say(rocco, line("celebrate_cant"), "bored");
       return;
     case "asado":
@@ -300,12 +232,10 @@ export function doVerb(rocco, player, verb, arg) {
       inviteTruco(rocco, player);
       return;
     case "sentarse":
-      if (!makeRoom(rocco)) return;
       if (rt(rocco).pose === "sleep") standUp(rocco);
       sit(rocco);
       return;
     case "dormir":
-      if (!makeRoom(rocco)) return;
       sleep(rocco);
       return;
     case "levantarse":
@@ -324,6 +254,8 @@ export function doVerb(rocco, player, verb, arg) {
       doWork(rocco, player, verb, arg);
   }
 }
+
+useVerbs(doVerb);
 
 export function teleportToOwner(rocco) {
   const o = owner(rocco);

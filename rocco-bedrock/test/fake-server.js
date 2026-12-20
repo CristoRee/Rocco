@@ -291,6 +291,7 @@ class Dimension {
   getBlockFromRay() { return undefined; }
   getTopmostBlock({ x, z }) { return this.getBlock({ x, y: -1, z }); }
   getLightLevel() { return 15; }
+  getBiome() { return { id: "minecraft:plains" }; }
   isChunkLoaded() { return true; }
   runCommand(cmd) {
     const m = /^tickingarea (?:add circle (-?\d+) (-?\d+) (-?\d+) [124] (?:rocco\d+[ab]|busca\d+[a-e])|remove (?:rocco\d+[ab]|busca\d+[a-e]))$/.exec(cmd);
@@ -354,6 +355,9 @@ export const world = {
   getDynamicProperty: (k) => worldDyn[k],
   setDynamicProperty: (k, v) => { worldDyn[k] = v; },
   getTimeOfDay: () => 6000,
+  getDay: () => 3,
+  getAbsoluteTime: () => tick,
+  getEntity: (id) => Object.values(dims).flatMap((d) => d.entities).find((e) => e.id === id && e.isValid),
   getDefaultSpawnLocation: () => ({ x: 40, y: 32767, z: 40 }),
   getLootTableManager: () => ({
     generateLootFromBlock: (b) => (LOOT[b.typeId] ?? (() => [new ItemStack(b.typeId, 1)]))(),
@@ -363,6 +367,7 @@ export const world = {
     playerSpawn: signal(), playerInteractWithEntity: signal(), entityHitEntity: signal(), entityHurt: signal(),
     dataDrivenEntityTrigger: signal(), entityRemove: signal(), entityHealthChanged: signal(), itemCompleteUse: signal(), playerLeave: signal(),
     entityDie: signal(), playerDimensionChange: signal(), playerPlaceBlock: signal(), itemUse: signal(), projectileHitBlock: signal(), projectileHitEntity: signal(),
+    weatherChange: signal(), playerBreakBlock: signal(),
   },
   beforeEvents: { playerLeave: signal(), chatSend: signal(), playerInteractWithEntity: signal() },
 };
@@ -381,7 +386,10 @@ export const system = {
 export const commands = {};
 
 export function startup() {
-  system.beforeEvents.startup.fire({ customCommandRegistry: { registerCommand(def, fn) { commands[def.name] = fn; } } });
+  system.beforeEvents.startup.fire({ customCommandRegistry: { registerCommand(def, fn) {
+    if ((def.mandatoryParameters?.length ?? 0) + (def.optionalParameters?.length ?? 0) > 8) throw new Error("mas de 8 parametros: " + def.name);
+    commands[def.name] = fn;
+  } } });
 }
 
 export function advance(n = 1, onError = (e) => { throw e; }) {

@@ -462,7 +462,7 @@ def run_simulation():
         write_json(os.path.join(folder, "package.json"), {"name": "@minecraft/" + module, "type": "module", "main": "index.js"})
         shutil.copyfile(os.path.join(test, fake), os.path.join(folder, "index.js"))
     write_json(os.path.join(work, "package.json"), {"type": "module"})
-    for name in ("sim.mjs", "chores.mjs", "travel_sim.mjs"):
+    for name in ("sim.mjs", "chores.mjs", "travel_sim.mjs", "brain_sim.mjs"):
         shutil.copyfile(os.path.join(test, name), os.path.join(work, name))
     result = subprocess.run(["node", "sim.mjs"], cwd=work)
     shutil.rmtree(work, ignore_errors=True)
@@ -499,11 +499,8 @@ def main():
     import java_port
     print("frases y patrones de OfflineRocco:", java_port.write_offline(JAVA_SRC, BP))
     print("nombres de cosas de Names:", java_port.write_names(JAVA_SRC, BP))
-    ia = os.path.join(OUT, "Rocco_IA_BP")
-    if os.path.isdir(ia):
-        import prompt_gen
-        sizes = prompt_gen.write(os.path.join(JAVA, "resources"), os.path.join(ia, "scripts", "gen", "prompt.js"))
-        print("prompt de la IA (caracteres):", sizes)
+    import prompt_gen
+    print("prompt de la IA (caracteres):", prompt_gen.write(os.path.join(JAVA, "resources"), os.path.join(BP, "scripts", "gen", "brain.js")))
     import verify
     problems = verify.check(RP, BP)
     if problems:

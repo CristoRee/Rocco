@@ -64,7 +64,7 @@ export function bond(rocco) {
 
 export function hostileNear(rocco, radius = 8) {
   const found = safe("bichos", () => rocco.dimension.getEntities({ location: rocco.location, maxDistance: radius, families: ["monster"] }));
-  return !!found && found.length > 0;
+  return !!found && found.some((e) => Math.abs(e.location.y - rocco.location.y) <= 4);
 }
 
 /** Despues de un golpe queda triste un rato, despues enojado y al final serio, hasta que se le pasa. */

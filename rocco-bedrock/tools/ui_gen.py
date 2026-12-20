@@ -18,7 +18,9 @@ PAD = 10
 COL = (PANEL_W - 2 * PAD - 8) / 3
 ROW, GAP = 19, 3
 GRID_TOP = 68
-TIPS = 24
+BAR_W = 64
+BOND_W = 98  # entra el nombre mas largo de la amistad
+BAR_STEPS = 20
 
 
 def pct(v, total):
@@ -52,7 +54,7 @@ def text(name, key, x, y, w, color, scale=1.0, align="left"):
 
 
 def line(name, y):
-    c = {"type": "image", "texture": "textures/ui/rocco/blanco", "alpha": 0.25, "layer": 3}
+    c = {"type": "image", "texture": "textures/ui/rocco/blanco", "alpha": 0.25, "layer": 3, "keep_ratio": False, "fill": True}
     c.update(place(PAD, y, PANEL_W - 2 * PAD, 1))
     return {name: c}
 
@@ -77,11 +79,28 @@ def shown_if(flags, want):
             {"binding_type": "view", "source_property_name": "(not %s)" % test if want else test, "target_property_name": "#visible"}]
 
 
-def header(controls, index):
+def collection_text(index, align="left"):
+    """El texto de un boton, suelto (sin el boton)."""
+    return {"type": "label", "text": "#form_button_text", "collection_index": index, "color": [1, 1, 1], "shadow": True, "layer": 5, "text_alignment": align,
+            "bindings": [{"binding_name": "#form_button_text", "binding_type": "collection", "binding_collection_name": "form_buttons"}]}
+
+
+def header(controls, index, bond):
+    """Retrato, nombre y estado; abajo la amistad con su barra (como en Java) y, a la derecha, si hay IA."""
     controls.append(portrait(index, PAD + 2, 6, 44))
     body = {"type": "label", "text": "#form_text", "color": [1, 1, 1], "shadow": True, "layer": 5, "line_padding": 3}
-    body.update(place(PAD + 52, 9, PANEL_W - 2 * PAD - 52, 42))
+    body.update(place(PAD + 52, 9, PANEL_W - 2 * PAD - 52, 26))
     controls.append({"estado": body})
+    name = collection_text(bond)
+    name.update(place(PAD + 52, 37, BOND_W, 10))
+    controls.append({"amistad": name})
+    bar = portrait(bond, 0, 0, 1)["retrato"]
+    bar.update(place(PAD + 52 + BOND_W, 38, BAR_W, 6))
+    bar["keep_ratio"] = False
+    controls.append({"barra": bar})
+    ia = collection_text(bond + 1, "right")
+    ia.update(place(PANEL_W - PAD - 130, 37, 130, 10))
+    controls.append({"ia": ia})
     controls.append(line("linea_arriba", 54))
 
 
@@ -89,7 +108,7 @@ def menu_panel():
     global PANEL_H
     PANEL_H = MENU_H
     c = []
-    header(c, 23)
+    header(c, 23, 24)
     for i, key in enumerate(("rocco.ui.with_you", "rocco.ui.tasks", "rocco.ui.plans")):
         c.append(text("titulo_%d" % i, key, PAD + i * (COL + 4) + 1, GRID_TOP - 11, COL, [1, 1, 0.33]))
     for col in range(3):
@@ -104,11 +123,11 @@ def menu_panel():
     c.append(line("linea_abajo", fight + ROW + 5))
     foot = fight + ROW + 10
     x = PAD
-    # "Personalidad" es el texto mas largo.
-    for i, w in enumerate((82, 110, 74, 74)):
-        c.append(button(18 + i, x, foot, w, ROW, "rocco.tip.%d" % (18 + i)))
-        x += w + 4
-    c.append(button(22, PANEL_W - PAD - 70, 30, 70, 17, "rocco.tip.22"))
+    # Hablar, Voz e IA, Personalidad (el texto mas largo), Ayuda y Cerrar.
+    for n, w in ((18, 60), (26, 68), (19, 92), (20, 58), (21, 62)):
+        c.append(button(n, x, foot, w, ROW, "rocco.tip.%d" % n))
+        x += w + 3
+    c.append(button(22, PANEL_W - PAD - 70, 14, 70, 17, "rocco.tip.22"))
     return c
 
 
@@ -117,7 +136,7 @@ def gear_panel():
     global PANEL_H
     PANEL_H = GEAR_H
     c = []
-    header(c, 23)
+    header(c, 23, 27)
     c.append(text("puesto", "rocco.ui.worn", PAD + 1, GRID_TOP - 11, 160, [1, 1, 0.33]))
     for i in range(7):
         c.append(button(i, PAD, GRID_TOP + i * (ROW + 2), 150, ROW))
@@ -218,8 +237,59 @@ def _box(path, fill, light, dark, border, write_json):
 # Dibujos propios para lo que el juego no tiene como icono de 16x16 de color: el escudo (Bedrock lo dibuja
 # con un modelo) y el cuero (su icono es gris y lo tiñe al mostrarlo).
 COLORS = {"#": (52, 33, 20, 255), "o": (146, 90, 52, 255), "l": (178, 116, 70, 255), "d": (110, 66, 38, 255),
-          "s": (196, 202, 208, 255), "g": (136, 144, 152, 255), "v": (84, 150, 60, 255)}
+          "s": (196, 202, 208, 255), "g": (136, 144, 152, 255), "v": (84, 150, 60, 255), "w": (244, 246, 248, 255), "y": (126, 210, 98, 255)}
 ICONS = {
+    "microfono": """
+................
+......####......
+.....#wwgg#.....
+.....#wgwg#.....
+.....#wwgg#.....
+.....#wgwg#.....
+..#..#wwgg#..#..
+..#..#wgwg#..#..
+..#..#wwgg#..#..
+...#..####..#...
+....#......#....
+.....######.....
+.......##.......
+.......##.......
+....########....
+................""",
+    "parlante": """
+................
+................
+......##....y...
+.....#w#.....y..
+....#ww#..y...y.
+.####ww#...y..y.
+.#wwwww#...y..y.
+.#wwwww#...y..y.
+.#wwwww#...y..y.
+.#wwwww#...y..y.
+.####ww#...y..y.
+....#ww#..y...y.
+.....#w#.....y..
+......##....y...
+................
+................""",
+    "voz": """
+................
+..########......
+.#wwwwwwww#.....
+#wwwwwwwwww#....
+#ww#ww#ww#w#..y.
+#wwwwwwwwww#.y.y
+.#wwwwwwww#..y.y
+..###ww###..y..y
+....#w#.....y.y.
+....##.....y..y.
+...........y.y..
+.......yy.y.....
+................
+................
+................
+................""",
     "escudo": """
 ................
 ..############..
@@ -328,4 +398,14 @@ def write_all(rp, write_json):
     for name, art in ICONS.items():
         icon(art).save(os.path.join(ui, name + ".png"))
     Image.new("RGBA", (4, 4), (255, 255, 255, 255)).save(os.path.join(ui, "blanco.png"))
+    # La barra de la amistad, con los colores de Java: un dibujo por cada 5 %.
+    for step in range(BAR_STEPS + 1):
+        im = Image.new("RGBA", (BAR_W, 6), (10, 12, 14, 255))
+        d = ImageDraw.Draw(im)
+        d.rectangle([1, 1, BAR_W - 2, 4], fill=(42, 47, 53, 255))
+        full = round((BAR_W - 2) * step / BAR_STEPS)
+        if full:
+            d.rectangle([1, 1, full, 4], fill=(224, 176, 64, 255))
+            d.line([(1, 1), (full, 1)], fill=(248, 214, 120, 255))
+        im.save(os.path.join(ui, "barra_%d.png" % step))
     write_json(os.path.join(rp, "ui", "server_form.json"), server_form(), pretty=True)

@@ -143,9 +143,20 @@ export function entityIn(text) {
   return here ? "minecraft:" + here : undefined;
 }
 
+const spanish = new Map();
+for (const [word, id] of Object.entries(WORDS)) if (!spanish.has(id)) spanish.set(id, word);
+const idOfKey = new Map();
+
+/** Como se llama en castellano lo que nombra esa clave del juego (para decirlo en voz alta). */
+export function plainNameOf(key) {
+  const id = idOfKey.get(key);
+  return spanish.get(id) ?? String(id ?? key).replace(/^\w+:|^(item|tile)\.|\.name$/g, "").replace(/[_.]/g, " ");
+}
+
 /** El nombre de un item en el idioma de cada uno (para los mensajes). */
 export function itemText(id) {
   const key = safe("nombre", () => new ItemStack(id, 1).localizationKey);
+  if (key) idOfKey.set(key, id);
   return key ? { translate: key } : { text: id.replace(/^\w+:/, "").replace(/_/g, " ") };
 }
 

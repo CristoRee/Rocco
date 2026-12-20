@@ -442,6 +442,9 @@ function tickMate(s) {
   return false;
 }
 
+/** Esta tomando el mate que le pasaron en el truco. */
+export const trucoMate = (player) => [...sessions.values()].some((s) => s.player.id === player.id && s.mateStage === "wait");
+
 export function trucoMateDrunk(player) {
   for (const s of sessions.values()) {
     if (s.player.id === player.id && s.mateStage === "wait") {

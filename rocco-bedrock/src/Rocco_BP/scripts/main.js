@@ -7,7 +7,9 @@ import { line } from "./offline.js";
 import { safe, now, dist2, tamed } from "./util.js";
 import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
 import { openMenu, equipBackpack } from "./menu.js";
-import { callFromAfar, hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
+import { callFromAfar, hear, onScriptEvent } from "./chat.js";
+import { aiStatusMessage } from "./speech.js";
+import { trackPlayer } from "./context.js";
 import { onRoccoHurt } from "./combat.js";
 import { noteOwnerFight, onBlocked, onRoccoHit, onTargetPicked } from "./fight.js";
 import { bottleLanded, useBottle } from "./bottle.js";
@@ -20,34 +22,41 @@ import { consumeAnim, consumed, isBad, isConsumable } from "./consume.js";
 import { eatFood, busy, occupied, stopAll } from "./activities.js";
 import { openLid } from "./lid.js";
 import { drankCola } from "./burp.js";
-import { touchShare, sippedMate } from "./share.js";
+import { touchShare, sippedMate, sharingWith, takeBackMate } from "./share.js";
 import { touchCooking } from "./cooking.js";
-import { trucoOf, trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
-import { heldItem, setHeldItem, MATES, sipMate } from "./items.js";
+import { trucoOf, trucoMate, trucoMateDrunk, endAllFor, sweepOrphans, horseHealth } from "./truco/session.js";
+import { heldItem, setHeldItem, MATES, sipMate, isLentMate } from "./items.js";
+import { exchange, forgetLink } from "./bridge.js";
 
 // ---------------------------------------------------------------- comandos
 
 system.beforeEvents.startup.subscribe((event) => {
   const reg = event.customCommandRegistry;
-  reg.registerCommand(
-    {
-      name: "rocco:decir",
-      description: "Le decis algo a tu Rocco. Ej: /rocco:decir \"hola, como andas?\"",
-      permissionLevel: CommandPermissionLevel.Any,
-      cheatsRequired: false,
-      mandatoryParameters: [{ name: "mensaje", type: CustomCommandParamType.String }],
-    },
-    (origin, mensaje) => {
-      const player = origin.sourceEntity;
-      if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure, message: "Solo un jugador puede hablarle." };
-      system.run(() => {
-        const rocco = roccoOf(player);
-        if (!rocco) callFromAfar(player, String(mensaje));
-        else hear(rocco, player, String(mensaje));
-      });
-      return { status: CustomCommandStatus.Success };
-    },
-  );
+  // Sin comillas tambien: cada palabra es un dato opcional ("/r cebame un mate"). El juego deja 8 como mucho; lo mas
+  // largo va entre comillas.
+  const words = Array.from({ length: 7 }, (_, i) => ({ name: "palabra" + (i + 2), type: CustomCommandParamType.String }));
+  for (const [name, description] of [["rocco:r", "Hablale a tu Rocco. Ej: /r cebame un mate"], ["rocco:decir", "Le decis algo a tu Rocco. Ej: /rocco:decir hola, como andas?"]]) {
+    reg.registerCommand(
+      {
+        name, description,
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: false,
+        mandatoryParameters: [{ name: "mensaje", type: CustomCommandParamType.String }],
+        optionalParameters: words,
+      },
+      (origin, ...said) => {
+        const player = origin.sourceEntity;
+        if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure, message: "Solo un jugador puede hablarle." };
+        const text = said.filter((w) => w !== undefined).join(" ");
+        system.run(() => {
+          const rocco = roccoOf(player);
+          if (!rocco) callFromAfar(player, text);
+          else hear(rocco, player, text);
+        });
+        return { status: CustomCommandStatus.Success };
+      },
+    );
+  }
   reg.registerCommand(
     {
       name: "rocco:menu",
@@ -77,12 +86,28 @@ system.beforeEvents.startup.subscribe((event) => {
       const player = origin.sourceEntity;
       if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure };
       system.run(() => {
-        const error = aiStatus();
-        if (error === null) player.sendMessage({ translate: "rocco.ia.off_detail" });
-        else if (error) player.sendMessage({ rawtext: [{ translate: "rocco.ia.error" }, { text: " " + error }] });
-        else player.sendMessage({ translate: "rocco.menu.status.ai_on" });
+        player.sendMessage(aiStatusMessage(player));
       });
       return { status: CustomCommandStatus.Success };
+    },
+  );
+  // Lo usa la app de voz e IA, muchas veces por segundo (bridge.js). No hace nada si lo escribis a mano.
+  reg.registerCommand(
+    {
+      name: "rocco:puente",
+      description: "Uso interno: la app de voz e IA de Rocco.",
+      permissionLevel: CommandPermissionLevel.Any,
+      cheatsRequired: false,
+      mandatoryParameters: [
+        { name: "sesion", type: CustomCommandParamType.String },
+        { name: "vuelta", type: CustomCommandParamType.Integer },
+        { name: "datos", type: CustomCommandParamType.String },
+      ],
+    },
+    (origin, session, seq, chunk) => {
+      const player = bridgePlayer(origin);
+      if (!player) return { status: CustomCommandStatus.Failure, message: "R0" };
+      return { status: CustomCommandStatus.Success, message: exchange(player, session, seq, chunk) };
     },
   );
   // Si perdiste a tu Rocco (o queres uno nuevo): brota otra vez al lado tuyo.
@@ -105,6 +130,13 @@ system.beforeEvents.startup.subscribe((event) => {
     },
   );
 });
+
+/** Quien conecto la app: el que escribio /connect. */
+function bridgePlayer(origin) {
+  for (const e of [origin.sourceEntity, origin.initiator]) if (e instanceof Player) return e;
+  const all = world.getPlayers();
+  return all.length === 1 ? all[0] : undefined;
+}
 
 // ---------------------------------------------------------------- entrar y salir
 
@@ -134,6 +166,7 @@ world.afterEvents.playerSpawn.subscribe((event) => {
 world.beforeEvents.playerLeave.subscribe((event) => {
   const id = event.player.id;
   forgetPresence(id);
+  forgetLink(id);
   system.run(() => {
     safe("hora", () => world.setDynamicProperty("rocco:left:" + id, Date.now()));
   });
@@ -197,7 +230,7 @@ function touchWolf(event) {
 function opensChest(rocco, player, held) {
   if (state(rocco) !== "active" || player.isSneaking) return false;
   if (ownerId(rocco) && ownerId(rocco) !== player.id) return false;
-  if (held && (held.typeId.startsWith("rocco:mochila_") || isConsumable(held))) return false;
+  if (held && (held.typeId.startsWith("rocco:mochila_") || isConsumable(held) || isLentMate(held))) return false;
   const r = rt(rocco);
   // Flotando tambien se puede; volando, buceando, remando o montado no.
   if (r.trip && r.trip.kind !== "surface") return false;
@@ -266,6 +299,7 @@ function interact(rocco, player) {
       return;
     }
   }
+  if (takeBackMate(rocco, player)) return;
   if (!player.isSneaking) {
     // Con el mate en el medio, agarra el que te ofrece o se lo devolves; cocinando, te pasa lo que hay.
     if (touchShare(rocco, player) || touchCooking(rocco, player) || trucoOf(rocco)) return;
@@ -382,14 +416,15 @@ world.afterEvents.itemCompleteUse.subscribe((event) => {
   if (MATES.includes(id)) {
     const stack = event.itemStack;
     system.run(() => {
-      const sips = sipMate(player, stack);
+      const rocco = roccoOf(player);
+      const lost = isLentMate(stack) && !trucoMate(player) && !(rocco && sharingWith(rocco, player));
+      const sips = sipMate(player, stack, lost);
       if (!sips) return;
       safe("sorbo", () => player.dimension.playSound(SIPS[sips - 1], player.location, { volume: 0.6 }));
       if (sips < 3) return;
       // El ultimo sorbo te deja con pilas por un ratito.
       safe("mate", () => player.addEffect("haste", 200, { amplifier: 0, showParticles: false }));
       if (trucoMateDrunk(player)) return;
-      const rocco = roccoOf(player);
       if (rocco) sippedMate(rocco, player, sips);
     });
     return;
@@ -425,6 +460,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 // ---------------------------------------------------------------- el reloj
 
 system.runInterval(() => tickAll(), 1);
+system.runInterval(() => world.getPlayers().forEach((p) => safe("paseo", () => trackPlayer(p))), 20);
 system.runInterval(() => safe("buscarlo", () => lookForLost()), 100);
 system.runInterval(() => safe("presencia", () => tickPresence()), 1200);
 system.runInterval(() => safe("regalo", () => tickGifts()), 40);

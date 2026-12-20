@@ -7,7 +7,9 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { rt, data, setData, json, setJson, say, displayName, ownerId, play, calmFace, sound } from "./rocco.js";
 import { line } from "./offline.js";
 import { safe } from "./util.js";
-import { hear, doVerb, aiAvailable } from "./chat.js";
+import { hear, doVerb } from "./chat.js";
+import { aiReady, obey } from "./brain.js";
+import { appForm } from "./speech.js";
 import { inventoryOf, listItems, giveToPlayer } from "./items.js";
 import { equipFrom, takeOff, gearSlot, gear, applyTargets, targetsOf } from "./combat.js";
 import { showOff } from "./activities.js";
@@ -44,19 +46,23 @@ export function status(rocco) {
   return data(rocco, "follow", true) ? "rocco.status.following" : "rocco.status.waiting";
 }
 
+/** El nombre, la vida, el modo y que esta haciendo. La amistad y la IA van aparte (headerExtras). */
 function headerText(rocco) {
   const health = rocco.getComponent("minecraft:health");
   const hp = health ? Math.ceil(health.currentValue) + "/" + Math.ceil(health.effectiveMax) : "?";
-  const b = bond(rocco);
-  const full = Math.round(b.progress * 12);
   return {
     rawtext: [
       { text: "§l" + displayName(rocco) + "§r  §a♥ " + hp + "§r   §b" }, { translate: "rocco.menu.mode." + data(rocco, "mode", "chill") },
       { text: "§r\n§a● §f" }, { translate: status(rocco) },
-      { text: "\n§6" }, { translate: "rocco.bond." + b.stage }, { text: " §e" + "|".repeat(full) + "§8" + "|".repeat(12 - full) + "§r  §7" },
-      { translate: aiAvailable() ? "rocco.menu.status.ai_on" : "rocco.menu.status.ai_off" },
     ],
   };
+}
+
+/** Dos casilleros que el diseño dibuja arriba: la amistad con su barra y si tiene IA. */
+function headerExtras(form, rocco, player) {
+  const b = bond(rocco);
+  form.button({ rawtext: [{ text: "§6" }, { translate: "rocco.bond." + b.stage }] }, "textures/ui/rocco/barra_" + Math.round(b.progress * 20));
+  form.button({ rawtext: [{ text: aiReady(player) ? "§a" : "§7" }, { translate: aiReady(player) ? "rocco.menu.status.ai_on" : "rocco.menu.status.ai_off" }] });
 }
 
 export function notYours(rocco, player) {
@@ -109,9 +115,12 @@ export function openMenu(rocco, player) {
     form.button(label, icon);
   }
   form.button("", portrait(rocco));
+  headerExtras(form, rocco, player);
+  form.button({ translate: "rocco.menu.app" }, "textures/ui/rocco/voz");
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === undefined || !rocco.isValid || !entries[res.selection]) return;
-    choose(rocco, player, entries[res.selection][0]);
+    if (res.canceled || res.selection === undefined || !rocco.isValid) return;
+    if (res.selection === entries.length + 3) appForm(rocco, player, () => openMenu(rocco, player));
+    if (entries[res.selection]) choose(rocco, player, entries[res.selection][0]);
   }).catch((e) => console.warn("[Rocco] menu: " + e));
 }
 
@@ -121,8 +130,8 @@ function choose(rocco, player, id) {
     return openMenu(rocco, player);
   }
   const order = (verb, ack, face = "happy", arg = "") => {
-    if (ack) say(rocco, line(ack), face);
-    doVerb(rocco, player, verb, arg);
+    // Como en Java: primero se hace y despues se dice una sola cosa. Queda en la charla para la IA.
+    obey(rocco, player, "(" + verb.replace(/_/g, " ") + ")", { verb, arg, face, text: ack ? line(ack) : "" });
   };
   switch (id) {
     case "talk": return talkForm(rocco, player);
@@ -222,6 +231,7 @@ function gearForm(rocco, player) {
   for (const [use, key, icon] of USES) {
     form.button({ rawtext: [{ text: usesOf(rocco) & use ? "§a✔ " : "§7✘ " }, { translate: key }] }, icon);
   }
+  headerExtras(form, rocco, player);
   form.show(player).then((res) => {
     const pick = res.selection;
     if (res.canceled || pick === undefined || !rocco.isValid) return;
@@ -377,7 +387,7 @@ function personalityForm(rocco, player) {
 function helpForm(rocco, player) {
   new ActionFormData()
     .title({ translate: "rocco.menu.help" })
-    .body({ translate: aiAvailable() ? "rocco.help.body_ai" : "rocco.help.body" })
+    .body({ translate: aiReady(player) ? "rocco.help.body_ai" : "rocco.help.body" })
     .button({ translate: "gui.rocco.truco.yes" })
     .show(player);
 }
