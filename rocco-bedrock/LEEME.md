@@ -13,19 +13,23 @@ La primera vez que entrás al mundo, Rocco brota dormido como plantita al lado t
 
 ## Qué hace
 
-- **Te sigue** a todos lados (si te alejás mucho, aparece al lado tuyo) y **te defiende**: pelea contra los monstruos que te atacan y los que ataca él. Los creepers lo ignoran, como en Java.
-- **Su menú** (tocalo): hablar, seguir o quedarse, vení acá, su inventario, su equipo, mate, truco, asado, tortas fritas, Roco Cola, bailar, sentarse, si ataca a los monstruos, callarse un rato, lugares, personalidad (Chill o Sin filtro) y ayuda.
+- **Te acompaña** a todos lados: caminando, volando a tu lado si planeás con élitros o volás en creativo, flotando con su patito, buceando con antiparras, remando en su barquito, atrás tuyo en el caballo, montado en tu lobo si le das permiso, y al Nether y al End. Si se queda atrás, aparece al lado tuyo.
+- **Su cabeza es un cofre:** tocalo y se abre, con la pantalla de cofre del juego. Tiene 27 lugares, y con mochilas llega a 216 (se pasan de a páginas).
+- **Pelea** como en Java: espada, hacha, tridente, arco y escudo, con el golpe en el momento justo de la animación y desgaste de lo que usa. Ataca a los monstruos que te atacan y a los que atacás vos. Recibe daño, muestra sus corazones y cambia de cara. Los creepers lo ignoran. Sin arma, a veces rompe una Roco Cola vacía y pelea con la botella rota.
+- **Se cuida solo:** si está lastimado come, y si se lo permitís (en **Equipo**) también toma pociones y come manzanas doradas.
+- **Trabaja** si se lo pedís: guardar y ordenar cofres, traer o conseguir cosas, talar, cosechar, plantar, arar, craftear, usar el horno, iluminar, pescar, encantar, esquilar, criar animales, cuidar la casa y llevarte a un lugar guardado.
+- **Su menú** (agachado y tocándolo): seguir o quedarse, vení acá, lugares, su equipo, guardar, ordenar, cuidar la casa, mate, truco, asado, tortas fritas, Roco Cola, a quién puede atacar, personalidad (Chill o Sin filtro) y ayuda.
 - **Charla** con sus frases propias de Java, más de 380 categorías. Entiende las mismas órdenes por texto: "seguime", "quedate", "cebame un mate", "hacé un asado", "jugamos un truco", "bailá", "dame una Roco Cola", "sentate", "a dormir"...
   - Se le habla desde el menú (**Hablar**) o con `/rocco:decir "tu mensaje"`.
-- **Mate:** se toma uno solo cada tanto, y si se lo pedís **te ceba**. Te pasa el mate a la mano, lo tomás (da Prisa) y te lo vuelve a cebar.
+- **Mate:** se toma uno solo cada tanto, y si se lo pedís **te ceba**. Te lo ofrece con el brazo estirado: lo agarrás con un toque, lo tomás (da Prisa), se lo devolvés con otro toque, se toma uno él y te ceba de nuevo.
 - **Asado:** con carne cruda (vaca, cerdo u oveja) y carbón, que tenga él o que tengas vos, saca la parrilla y asa de a una pieza. Salen asado de tira, bondiola y costillitas.
 - **Tortas fritas:** con trigo arma la olla y la mesa y fríe. Un trigo da una torta frita.
 - **Truco:** mano a mano contra Rocco, uruguayo (con muestra y piezas) o argentino, a 15 o a 30, con Rocco tranqui, normal o pícaro. Hay truco, retruco, vale cuatro, envido, real envido, falta envido, flor, contraflor, irse al mazo y mate entre manos.
   - Rocco saca la mesa y las sillas con magia y se sienta. Las cartas jugadas quedan boca arriba sobre la mesa.
   - Juega con el mismo motor y la misma forma de pensar que en Java.
-- **Equipo:** tocalo con una armadura, una espada, un hacha, un tridente, un arco, una ballesta o un escudo en la mano y se lo pone; se ve en el modelo. Las mochilas le agrandan el inventario y también se ven.
+- **Equipo:** la armadura, las armas, el escudo y la mochila se ponen y se sacan en la pantalla **Equipo** de su menú, y se ven en el modelo.
 - **Darle de comer:** tocalo con comida en la mano.
-- **Si lo derrotan** queda enterradito. Su dueño toca el montículo y lo desentierra.
+- **Si lo derrotan** suelta lo que llevaba y a los 15 segundos queda enterradito cerca tuyo. Su dueño toca el montículo y lo desentierra. Si se comió un cofre de ender, no pierde nada.
 - **Regalo al volver:** si estuviste más de una hora sin jugar, te junta cosas. Cuanto más tiempo, más cosas.
 - **Rato libre:** toma mate, cada tanto una Roco Cola (3 %), saluda, charla solo cada unos minutos y se duerme cuando vos dormís.
 
@@ -43,9 +47,9 @@ Bedrock solo deja que los complementos hagan lo que su API permite. Comparado co
 - **Voz, micrófono y música por link:** Bedrock no puede reproducir audio que llega por internet ni grabar el micrófono. Rocco habla por escrito, con sus sonidos y gestos.
 - **IA:** un complemento solo puede conectarse a internet en un **servidor dedicado (BDS)**, con las APIs beta. Para eso está el paquete opcional **Rocco IA**, explicado abajo. En un mundo normal contesta con sus frases propias, igual que Java sin clave.
 - **Hablarle en el chat:** Bedrock no deja leer el chat sin las APIs beta. Con el paquete Rocco IA en un servidor sí se le habla por chat. Si no, desde el menú o con `/rocco:decir`.
-- **Trabajos** (craftear, minar, talar, cultivar, ordenar cofres, encantar, pescar): Bedrock no tiene una forma de que un mob camine a donde el script quiera, así que no están. Rocco te acompaña, cocina, ceba mate, juega al truco y pelea.
+- **Craftear:** Bedrock no le muestra las recetas del juego a un complemento. Rocco sabe las de uso diario, no todas.
 - **Truco de a muchos:** en Bedrock es mano a mano contra Rocco.
-- **Su tapa como cofre:** su inventario se ve y se usa desde el menú. Hasta 54 lugares con la mochila más grande.
+- **Páginas de la mochila:** la pantalla de cofre de Bedrock muestra 27 lugares, así que con mochila se cambia de página desde su menú.
 
 ## Rocco IA (opcional, solo servidores dedicados)
 
