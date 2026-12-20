@@ -65,6 +65,7 @@ function vanish(rocco) {
 }
 
 function dropEverything(rocco) {
+  setData(rocco, "saturation", 0);
   settle(rocco);
   const bag = inventoryOf(rocco);
   for (const { slot, stack } of listItems(bag)) {

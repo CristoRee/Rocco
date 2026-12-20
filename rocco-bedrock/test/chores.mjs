@@ -283,6 +283,41 @@ export default async function chores({ p, rocco, overworld, run, say, inv, count
     p.isSneaking = false;
   }
 
+  // ---------- se cuida solo
+  await reset();
+  {
+    const { usesOf, toggleUse, POTIONS, GOLDEN } = await import("./care.js");
+    const health = rocco.getComponent("minecraft:health");
+    const r = rt(rocco);
+    const calm = () => { r.lastHurtAt = -9999; r.calmUntil = 0; r.fight = null; r.nextFood = r.nextPotion = r.nextGolden = 0; };
+    const settled = async () => { await run(25); for (let i = 0; i < 200 && r.errand; i++) await run(1); };
+    give("minecraft:bread", 2);
+    give("minecraft:golden_apple");
+    rocco.setDynamicProperty("rocco:saturation", undefined);
+    calm();
+    health.setCurrentValue(18);
+    await settled();
+    ok("cuidarse: con la vida bien no come", count(rocco, "minecraft:bread") === 2);
+    health.setCurrentValue(8);
+    await settled();
+    ok("cuidarse: lastimado come un pan", count(rocco, "minecraft:bread") === 1);
+    const before = health.currentValue;
+    await run(150);
+    ok("cuidarse: recien comido se cura al doble", health.currentValue - before >= 4);
+    calm();
+    r.lastHurtAt = r.calmUntil = 1e9;
+    health.setCurrentValue(5);
+    await settled();
+    ok("cuidarse: sin permiso no gasta la manzana", count(rocco, "minecraft:golden_apple") === 1 && count(rocco, "minecraft:bread") === 1);
+    toggleUse(rocco, GOLDEN);
+    await settled();
+    ok("cuidarse: con permiso y en apuros, si", count(rocco, "minecraft:golden_apple") === 0);
+    toggleUse(rocco, GOLDEN);
+    check("cuidarse: los permisos vuelven", usesOf(rocco) === 1 && !(usesOf(rocco) & POTIONS));
+    calm();
+    health.setCurrentValue(20);
+  }
+
   // ---------- pescar, encantar, lugares
   await reset();
   for (let x = 6; x < 10; x++) for (let z = 0; z < 4; z++) overworld.put(x, -1, z, "minecraft:water");

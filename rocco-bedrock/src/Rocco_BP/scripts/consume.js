@@ -4,6 +4,26 @@ import { ItemStack } from "@minecraft/server";
 import { safe } from "./util.js";
 import { isFood, MATES } from "./items.js";
 import { keep } from "./bag.js";
+import { data, setData } from "./rocco.js";
+
+/** Nutricion y saciedad de cada comida, como en Java. */
+const NUTRITION = {
+  apple: [4, 0.3], baked_potato: [5, 0.6], beetroot: [1, 0.6], beetroot_soup: [6, 0.6], bread: [5, 0.6], carrot: [3, 0.6],
+  cooked_beef: [8, 0.8], cooked_chicken: [6, 0.6], cooked_cod: [5, 0.6], cooked_mutton: [6, 0.8], cooked_porkchop: [8, 0.8],
+  cooked_rabbit: [5, 0.6], cooked_salmon: [6, 0.8], cookie: [2, 0.1], dried_kelp: [1, 0.3], golden_apple: [4, 1.2],
+  enchanted_golden_apple: [4, 1.2], golden_carrot: [6, 1.2], honey_bottle: [6, 0.1], melon_slice: [2, 0.3], mushroom_stew: [6, 0.6],
+  potato: [1, 0.3], pumpkin_pie: [8, 0.3], rabbit_stew: [10, 0.6], suspicious_stew: [6, 0.6], beef: [3, 0.3], chicken: [2, 0.3], cod: [2, 0.1],
+  mutton: [2, 0.3], porkchop: [3, 0.3], rabbit: [3, 0.3], salmon: [2, 0.1], tropical_fish: [1, 0.1], sweet_berries: [2, 0.1],
+  glow_berries: [2, 0.1], torta_frita: [4, 0.5], asado_de_tira: [10, 0.8], bondiola_asada: [10, 0.8],
+  costillitas_de_cordero: [8, 0.8], roco_cola: [2, 0.3], roco_cola_half: [2, 0.3],
+};
+const MAX_SATURATION = 20;
+
+/** Cuanto lo sacia: mientras le dura, se cura el doble de rapido (life.js). */
+export function saturationOf(id) {
+  const [food, rate] = NUTRITION[id.split(":")[1]] ?? [3, 0.3];
+  return food * rate * 2 + food * 0.5;
+}
 
 export const BAD_FOOD = /rotten|spider_eye|poisonous|pufferfish|chorus/;
 
@@ -56,7 +76,7 @@ export function consumed(rocco, stack) {
     if (potion.hp) heal(rocco, potion.hp);
     if (potion.effect) effect(rocco, [potion.effect, potion.ticks, potion.level]);
   } else if (!isDrink(stack) || stack.typeId === "minecraft:honey_bottle") {
-    if (!bad) heal(rocco, 6);
+    if (!bad) setData(rocco, "saturation", Math.min(MAX_SATURATION, data(rocco, "saturation", 0) + saturationOf(stack.typeId)));
     for (const e of FOOD_EFFECTS[stack.typeId.replace("minecraft:", "")] ?? []) effect(rocco, e);
     // La miel cura el veneno, como al jugador.
     if (stack.typeId === "minecraft:honey_bottle") safe("miel", () => rocco.removeEffect("poison"));

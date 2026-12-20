@@ -147,5 +147,12 @@
   "rocco.status.enchant": "Encantando",
   "rocco.bag.body": "Elegí qué parte querés ver. Después tocalo (clic derecho) y se abre.",
   "rocco.bag.head": "Su cabeza",
-  "rocco.bag.page": "Mochila, página %s"
+  "rocco.bag.page": "Mochila, página %s",
+  "rocco.ui.uses": "Usa solo:",
+  "rocco.use.food": "Comida",
+  "rocco.use.potions": "Pociones",
+  "rocco.use.golden": "Manzanas",
+  "rocco.tip.use_0": "Come solo de su inventario cuando le falta vida (la comida que más lo sacia). Lo que le pidas lo hace igual.",
+  "rocco.tip.use_1": "Toma pociones solo: curación si le falta mucha vida (también peleando), regeneración si está tranquilo y resistencia al fuego si se quema.",
+  "rocco.tip.use_2": "Se come manzanas doradas en apuros, y la encantada solo si no le queda otra."
 }

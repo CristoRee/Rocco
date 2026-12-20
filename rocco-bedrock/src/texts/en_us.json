@@ -147,5 +147,12 @@
   "rocco.status.enchant": "Enchanting",
   "rocco.bag.body": "Pick which part you want to see. Then tap him (right click) to open it.",
   "rocco.bag.head": "His head",
-  "rocco.bag.page": "Backpack, page %s"
+  "rocco.bag.page": "Backpack, page %s",
+  "rocco.ui.uses": "Uses alone:",
+  "rocco.use.food": "Food",
+  "rocco.use.potions": "Potions",
+  "rocco.use.golden": "Apples",
+  "rocco.tip.use_0": "He eats from his inventory on his own when he's low on health (the most filling food). What you ask for he does anyway.",
+  "rocco.tip.use_1": "He drinks potions on his own: healing when very low on health (even fighting), regeneration when calm and fire resistance when burning.",
+  "rocco.tip.use_2": "He eats golden apples when in trouble, and the enchanted one only as a last resort."
 }

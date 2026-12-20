@@ -19,6 +19,7 @@ import { busy, poseAnim, drinkMate, drinkCola, wave, sleep, standUp, clearTask }
 import { tickCooking } from "./cooking.js";
 import { showGear, applyTargets, targetsOf } from "./combat.js";
 import { fighting, stanceAnim, tickFight } from "./fight.js";
+import { tickCare } from "./care.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
 import { restoreGrave, tickGrave } from "./grave.js";
@@ -252,6 +253,7 @@ function tickOne(rocco, t) {
     tickMood(rocco, t);
     tickBond(rocco);
     followOwnerSleep(rocco);
+    tickCare(rocco);
     tickEnder(rocco, owner(rocco));
     idleChoice(rocco);
     spontaneous(rocco);
@@ -264,6 +266,7 @@ function tickOne(rocco, t) {
 // ---------------------------------------------------------------- curarse
 
 const REGEN_EVERY = 30; // medio corazon cada 1,5 segundos, como en Java
+const SATURATION_PER_HEAL = 1.5;
 const REGEN_DELAY = 100; // despues de un golpe espera 5 segundos
 
 /** Se cura solo: a la luz rapido (hace fotosintesis), a oscuras la mitad. */
@@ -274,8 +277,12 @@ function tickRegen(rocco, t) {
   const health = rocco.getComponent("minecraft:health");
   if (!health || health.currentValue >= health.effectiveMax) return;
   if (fighting(rocco) || t - (r.lastHurtAt ?? -REGEN_DELAY) < REGEN_DELAY) return;
-  const light = safe("luz", () => rocco.dimension.getLightLevel(rocco.location)) ?? 15;
-  if (light < 9) r.nextHeal = t + REGEN_EVERY * 2;
+  // Recien comido va al doble, haya luz o no, y cada medio corazon le gasta saciedad.
+  const fed = data(rocco, "saturation", 0);
+  if (fed > 0) {
+    r.nextHeal = t + REGEN_EVERY / 2;
+    setData(rocco, "saturation", Math.max(0, fed - SATURATION_PER_HEAL));
+  } else if ((safe("luz", () => rocco.dimension.getLightLevel(rocco.location)) ?? 15) < 9) r.nextHeal = t + REGEN_EVERY * 2;
   safe("curarse", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + 1)));
 }
 

@@ -12,7 +12,7 @@ MENU = "§1§r§1"
 GEAR = "§1§r§2"
 PANEL_W = 372.0
 # El alto de cada pantalla (el del menu es mas bajo: le sobraba lugar abajo).
-MENU_H, GEAR_H = 240.0, 252.0
+MENU_H, GEAR_H = 240.0, 276.0
 PANEL_H = MENU_H
 PAD = 10
 COL = (PANEL_W - 2 * PAD - 8) / 3
@@ -129,6 +129,12 @@ def gear_panel():
     c.append(line("linea_abajo", GRID_TOP + 7 * (ROW + 2) + 2))
     c.append(button(21, PAD, GRID_TOP + 7 * (ROW + 2) + 8, 150, ROW))
     c.append(button(22, right, GRID_TOP + 7 * (ROW + 2) + 8, PANEL_W - PAD - right, ROW))
+    # Lo que puede comer o tomar solo.
+    low = GRID_TOP + 7 * (ROW + 2) + 8 + ROW + 5
+    c.append(text("solo", "rocco.ui.uses", PAD + 1, low + 5, 88, [1, 1, 0.33]))
+    w = (PANEL_W - 2 * PAD - 90 - 8) / 3
+    for i in range(3):
+        c.append(button(24 + i, PAD + 90 + i * (w + 4), low, w, ROW, "rocco.tip.use_%d" % i))
     return c
 
 

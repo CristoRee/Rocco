@@ -8,7 +8,7 @@ import { goTo, lookTo, halt } from "./walk.js";
 import { gesture, rest, show, tell } from "./errand.js";
 import { carried, count, keep, take } from "./bag.js";
 import { inventoryOf, isFood } from "./items.js";
-import { BAD_FOOD, consumeAnim, consumed, potionOf } from "./consume.js";
+import { BAD_FOOD, consumeAnim, consumed, potionOf, saturationOf } from "./consume.js";
 import { equipFrom, gear, gearDetails, gearSlot, gearValue } from "./combat.js";
 import { alive, brawl } from "./fight.js";
 import { entityIn, itemText } from "./names.js";
@@ -80,15 +80,21 @@ export function* attack(rocco, errand, text) {
 
 // ---------------------------------------------------------------- comer
 
-const BEST = ["golden_carrot", "cooked_beef", "cooked_porkchop", "asado_de_tira", "bondiola_asada", "costillitas_de_cordero", "cooked_mutton", "cooked_salmon",
-  "baked_potato", "bread", "cooked_chicken", "cooked_rabbit", "cooked_cod", "torta_frita", "carrot", "apple"];
-const GOLDEN = /golden_apple$/;
+/** Trae efectos o gasta algo valioso: solo si se lo piden. */
+const NOT_PLAIN = /golden_apple$|suspicious_stew|:chicken$|roco_cola/;
 
-function ownFood(rocco, ask) {
+/** De lo que lleva, lo que le pidieron; si no, la comida comun que mas lo sacia. */
+export function ownFood(rocco, ask) {
   const food = carried(rocco).filter((c) => isFood(c.stack) && !/mate/.test(c.stack.typeId));
-  if (ask.found) return food.find((c) => ask.test(c.stack.typeId))?.stack.typeId;
-  const rank = (id) => { const i = BEST.indexOf(id.split(":")[1]); return i < 0 ? 50 : i; };
-  return food.map((c) => c.stack.typeId).filter((id) => !BAD_FOOD.test(id) && !GOLDEN.test(id)).sort((a, b) => rank(a) - rank(b))[0];
+  if (ask?.found) return food.find((c) => ask.test(c.stack.typeId))?.stack.typeId;
+  return food.map((c) => c.stack.typeId).filter((id) => !BAD_FOOD.test(id) && !NOT_PLAIN.test(id)).sort((a, b) => saturationOf(b) - saturationOf(a))[0];
+}
+
+/** Come algo que lleva encima. */
+export function* eatOwn(rocco, errand, id) {
+  // Que le peguen no lo frena con el bocado en la boca.
+  errand.fighting = true;
+  if (take(inventoryOf(rocco), (s) => s.typeId === id, 1).length) yield* chew(rocco, id);
 }
 
 function* chew(rocco, id) {
@@ -140,8 +146,8 @@ export function* eat(rocco, errand, text, ask) {
     return;
   }
   const own = ownFood(rocco, ask);
-  if (own && take(inventoryOf(rocco), (s) => s.typeId === own, 1).length) {
-    yield* chew(rocco, own);
+  if (own) {
+    yield* eatOwn(rocco, errand, own);
     return;
   }
   // Algo de comer tirado en el piso.
@@ -178,6 +184,13 @@ export function* drinkPotion(rocco, errand, text) {
     tell(rocco, "potion_none", {}, "think");
     return;
   }
+  yield* sip(rocco, errand, pick);
+}
+
+/** Se toma esa pocion de las que lleva: { slot, stack }. */
+export function* sip(rocco, errand, pick) {
+  errand.fighting = true;
+  if (inventoryOf(rocco).getItem(pick.slot)?.typeId !== pick.stack.typeId) return;
   inventoryOf(rocco).setItem(pick.slot, undefined);
   halt(rocco);
   show(rocco, "minecraft:potion");

@@ -1,6 +1,7 @@
 // El menu de Rocco (agachado + clic derecho), con las mismas secciones que RoccoMenuScreen de Java: con
 // vos, tareas y planes, a quien puede atacar y, arriba, como esta. El diseño lo pone el paquete de
 // recursos (tools/ui_gen.py) cuando el titulo trae una de estas marcas; cada boton va en un lugar fijo.
+import { FOOD, GOLDEN, POTIONS, toggleUse, usesOf } from "./care.js";
 import { ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { rt, data, setData, json, setJson, say, displayName, ownerId, play, calmFace, sound } from "./rocco.js";
@@ -171,6 +172,9 @@ function talkForm(rocco, player) {
 // ---------------------------------------------------------------- su equipo
 
 const SLOT_ICON = { head: "helmet", chest: "chestplate", legs: "leggings", feet: "boots" };
+/** Lo que puede comer o tomar por su cuenta cuando esta lastimado (care.js). */
+const USES = [[FOOD, "rocco.use.food", "textures/items/beef_cooked"], [POTIONS, "rocco.use.potions", "textures/items/potion_bottle_heal"],
+  [GOLDEN, "rocco.use.golden", "textures/items/apple_golden"]];
 const GEAR_ORDER = ["head", "chest", "legs", "feet", "main", "off"];
 
 /** El dibujo de un arma o armadura de Minecraft (los archivos no se llaman igual que el item). */
@@ -215,9 +219,13 @@ function gearForm(rocco, player) {
   form.button({ translate: "rocco.gear.all_off" });
   form.button({ translate: "rocco.gear.back" });
   form.button("", portrait(rocco));
+  for (const [use, key, icon] of USES) {
+    form.button({ rawtext: [{ text: usesOf(rocco) & use ? "§a✔ " : "§7✘ " }, { translate: key }] }, icon);
+  }
   form.show(player).then((res) => {
     const pick = res.selection;
     if (res.canceled || pick === undefined || !rocco.isValid) return;
+    if (USES[pick - 24]) toggleUse(rocco, USES[pick - 24][0]);
     if (pick === 22) return openMenu(rocco, player);
     if (pick === 21) {
       const worn = GEAR_ORDER.filter((s) => gear(rocco)[s]);
