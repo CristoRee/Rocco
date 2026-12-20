@@ -81,14 +81,13 @@ export function drinkMate(rocco) {
 
 /** Rocco aparece a un bloque y medio adelante del jugador (con su puff), si esta a mas de 4. */
 export function comeNear(rocco, player) {
-  if (!player || !player.isValid) return;
-  const same = player.dimension.id === rocco.dimension.id;
-  if (same && dist2(player.location, rocco.location) <= 4 * 4) return;
+  if (!player || !player.isValid || player.dimension.id !== rocco.dimension.id) return;
+  if (dist2(player.location, rocco.location) <= 4 * 4) return;
   const v = player.getViewDirection();
   const len = Math.hypot(v.x, v.z) || 1;
   const at = { x: player.location.x + (v.x / len) * 1.5, y: player.location.y, z: player.location.z + (v.z / len) * 1.5 };
   magicPuff(rocco.dimension, rocco.location);
-  safe("acercarse", () => rocco.teleport(at, { dimension: player.dimension, facingLocation: player.location }));
+  safe("acercarse", () => rocco.teleport(at, { facingLocation: player.location }));
   magicPuff(rocco.dimension, rocco.location);
 }
 

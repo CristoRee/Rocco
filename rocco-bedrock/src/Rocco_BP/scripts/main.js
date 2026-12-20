@@ -7,10 +7,12 @@ import { line } from "./offline.js";
 import { safe, now, dist2, tamed } from "./util.js";
 import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
 import { openMenu, equipBackpack } from "./menu.js";
-import { hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
+import { callFromAfar, hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
 import { onRoccoHit, onRoccoHurt } from "./combat.js";
 import { followOwner, onDied, onOwnerDied, rise } from "./grave.js";
+import { lookForLost } from "./keepup.js";
 import { noticeEnderChest } from "./ender.js";
+import { findRocco, lastSeen } from "./finder.js";
 import { toggleWolf } from "./travel.js";
 import { consumeAnim, consumed, isBad, isConsumable } from "./consume.js";
 import { eatFood, busy, occupied, stopAll } from "./activities.js";
@@ -38,7 +40,7 @@ system.beforeEvents.startup.subscribe((event) => {
       if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure, message: "Solo un jugador puede hablarle." };
       system.run(() => {
         const rocco = roccoOf(player);
-        if (!rocco) player.sendMessage({ translate: "rocco.command.no_rocco" });
+        if (!rocco) callFromAfar(player, String(mensaje));
         else hear(rocco, player, String(mensaje));
       });
       return { status: CustomCommandStatus.Success };
@@ -56,7 +58,7 @@ system.beforeEvents.startup.subscribe((event) => {
       if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure };
       system.run(() => {
         const rocco = roccoOf(player);
-        if (!rocco) player.sendMessage({ translate: "rocco.command.no_rocco" });
+        if (!rocco) player.sendMessage({ translate: lastSeen(player) ? "rocco.command.far" : "rocco.command.no_rocco" });
         else openMenu(rocco, player);
       });
       return { status: CustomCommandStatus.Success };
@@ -93,8 +95,9 @@ system.beforeEvents.startup.subscribe((event) => {
       const player = origin.sourceEntity;
       if (!(player instanceof Player)) return { status: CustomCommandStatus.Failure };
       system.run(() => {
-        if (roccoOf(player)) player.sendMessage({ translate: "rocco.command.already" });
-        else spawnFor(player);
+        const already = () => player.sendMessage({ translate: "rocco.command.already" });
+        // Puede estar en una zona descargada: brota otro solo si de verdad ya no esta.
+        if (!findRocco(player, already, () => spawnFor(player))) spawnFor(player);
       });
       return { status: CustomCommandStatus.Success };
     },
@@ -118,6 +121,11 @@ world.afterEvents.playerSpawn.subscribe((event) => {
     // Si se fue a mitad de un truco, que no le quede escondida la vida de la montura.
     horseHealth(player, true);
     safe("brotar", () => onFirstJoin(player));
+    // Entraste lejos de el: si te seguia, viene; si cuida la casa, se despierta su zona para que siga.
+    safe("alcanzarte", () => {
+      if (!roccoOf(player) && lastSeen(player)?.h) findRocco(player, () => {});
+      else followOwner(player);
+    });
   }, 60);
 });
 
@@ -392,6 +400,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 // ---------------------------------------------------------------- el reloj
 
 system.runInterval(() => tickAll(), 1);
+system.runInterval(() => safe("buscarlo", () => lookForLost()), 100);
 system.runInterval(() => safe("presencia", () => tickPresence()), 1200);
 system.runInterval(() => safe("regalo", () => tickGifts()), 40);
 system.runInterval(() => safe("piezas sueltas", () => sweepOrphans()), 200);

@@ -186,7 +186,7 @@ export class Entity {
     const walk = /^rocco:walk_(\w+)$/.exec(e);
     if (walk) this.chasing = walk[1] === "end" ? undefined : "rocco:meta_" + walk[1];
     this.events.push(e); log.events.push(this.typeId + " " + e); }
-  teleport(loc, opts) { this.location = { ...loc }; if (opts?.dimension) this.dimension = opts.dimension; if (opts?.rotation) this.rotation = opts.rotation; }
+  teleport(loc, opts) { this.location = { ...loc }; if (opts?.dimension && opts.dimension !== this.dimension) { this.dimension.entities = this.dimension.entities.filter((e) => e !== this); this.dimension = opts.dimension; this.dimension.entities.push(this); } if (opts?.rotation) this.rotation = opts.rotation; }
   setRotation(r) { this.rotation = r; }
   getViewDirection() { return { x: 0, y: 0, z: 1 }; }
   remove() { this.isValid = false; this.dimension.entities = this.dimension.entities.filter((e) => e !== this); world.afterEvents.entityRemove.fire({ removedEntityId: this.id, typeId: this.typeId }); }
@@ -288,9 +288,15 @@ class Dimension {
   getTopmostBlock({ x, z }) { return this.getBlock({ x, y: -1, z }); }
   getLightLevel() { return 15; }
   isChunkLoaded() { return true; }
-  runCommand(cmd) { if (!/^tickingarea (add circle -?\d+ -?\d+ -?\d+ 1 rocco\d+|remove rocco\d+)$/.test(cmd)) throw new Error("comando no simulado: " + cmd); return { successCount: 1 }; }
+  runCommand(cmd) {
+    const m = /^tickingarea (?:add circle (-?\d+) (-?\d+) (-?\d+) [124] (?:rocco\d+[ab]|busca\d+[a-e])|remove (?:rocco\d+[ab]|busca\d+[a-e]))$/.exec(cmd);
+    if (!m) throw new Error("comando no simulado: " + cmd);
+    // Cargar una zona trae lo que habia ahi.
+    if (m[1]) for (const e of this.entities) if (e.unloaded && Math.hypot(e.location.x - m[1], e.location.z - m[3]) < 40) e.unloaded = false;
+    return { successCount: 1 };
+  }
   getEntities(q) {
-    return this.entities.filter((e) => e.isValid && (!q?.type || e.typeId === q.type) && (!q?.families || (q.families.includes("monster") && /zombie|skeleton|creeper/.test(e.typeId)))
+    return this.entities.filter((e) => e.isValid && !e.unloaded && (!q?.type || e.typeId === q.type) && (!q?.families || (q.families.includes("monster") && /zombie|skeleton|creeper/.test(e.typeId)))
       && (!q?.maxDistance || Math.hypot(e.location.x - q.location.x, e.location.y - q.location.y, e.location.z - q.location.z) <= q.maxDistance));
   }
   spawnEntity(type, loc) {
@@ -315,7 +321,29 @@ class Dimension {
 const dims = { "minecraft:overworld": new Dimension("minecraft:overworld"), "minecraft:nether": new Dimension("minecraft:nether"), "minecraft:the_end": new Dimension("minecraft:the_end") };
 const worldDyn = {};
 
+export const StructureSaveMode = { Memory: "Memory", World: "World" };
+const structures = new Map();
+// Guarda y pone criaturas enteras (es como Rocco cambia de dimension).
+const structureManager = {
+  delete: (id) => structures.delete(id),
+  createFromWorld(id, dimension, from, to, { includeBlocks, includeEntities }) {
+    if (includeBlocks || !includeEntities) throw new Error("estructura: se esperaban solo criaturas");
+    structures.set(id, dimension.entities.filter((e) => e.isValid && !e.unloaded && e.typeId !== "minecraft:player"
+      && ["x", "y", "z"].every((k) => e.location[k] >= from[k] && e.location[k] < to[k] + 1))
+      .map((e) => ({ e, offset: { x: e.location.x - from.x, y: e.location.y - from.y, z: e.location.z - from.z } })));
+  },
+  place(id, dimension, at) {
+    for (const { e, offset } of structures.get(id)) {
+      const copy = dimension.spawnEntity(e.typeId, { x: at.x + offset.x, y: at.y + offset.y, z: at.z + offset.z });
+      Object.assign(copy, { dyn: { ...e.dyn }, props: { ...e.props }, nameTag: e.nameTag, owner: e.owner, rotation: e.rotation });
+      const bag = e.components["minecraft:inventory"]?.container;
+      if (bag) copy.components["minecraft:inventory"].container.slots = bag.slots.map((s) => s?.clone());
+    }
+  },
+};
+
 export const world = {
+  structureManager,
   players: [],
   getDimension: (id) => dims[id],
   getPlayers() { return this.players.filter((p) => p.isValid); },

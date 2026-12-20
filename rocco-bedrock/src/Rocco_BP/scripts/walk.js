@@ -84,8 +84,8 @@ export function standSpot(rocco, target) {
 
 const OFFSETS = [[2, 0], [0, 2], [-2, 0], [0, -2], [3, 2], [-3, 2], [3, -2], [-3, -2]];
 
-/** Un lugar firme para aparecer al lado del jugador. */
-export function spotNear(player) {
+/** Un lugar firme para aparecer al lado del jugador. undefined si no hay ninguno. */
+export function firmSpotNear(player) {
   const base = player.location;
   for (const [dx, dz] of OFFSETS) {
     const x = Math.floor(base.x) + dx;
@@ -95,7 +95,13 @@ export function spotNear(player) {
       if (freeSpot(player.dimension, { x, y, z })) return { x: x + 0.5, y, z: z + 0.5 };
     }
   }
-  return { x: base.x + 1.5, y: base.y, z: base.z };
+  return undefined;
+}
+
+/** Lo mismo, pero si no hay donde pararse, al lado igual. */
+export function spotNear(player) {
+  const { x, y, z } = player.location;
+  return firmSpotNear(player) ?? { x: x + 1.5, y, z };
 }
 
 function near(rocco, at, range) {

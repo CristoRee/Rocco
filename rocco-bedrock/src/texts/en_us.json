@@ -17,6 +17,8 @@
   "rocco.status.floating": "Floating with his duck",
   "rocco.status.ender": "Eating an ender chest",
   "rocco.chat.asleep": "§7Rocco is still a little plant. Tap him to wake him up.",
+  "rocco.command.far": "§7Rocco is far away. Say \"Rocco, come here\" to bring him over.",
+  "rocco.call.searching": "§7Looking for Rocco...",
   "rocco.command.no_rocco": "§7You don't have a Rocco in this world. An operator can make him sprout with /rocco:brotar.",
   "rocco.command.already": "§7You already have a Rocco in this world.",
   "rocco.ia.off_detail": "§7Rocco is using his own lines. The AI only works on a dedicated server with the \"Rocco IA\" pack (see README).",

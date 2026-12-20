@@ -2,7 +2,7 @@
 export default async function ({ p, rocco, overworld, run, say, inv, count, touch, check, log, lastRocco, world, ItemStack }) {
   const { rt } = await import("./rocco.js");
   const { stopAll } = await import("./activities.js");
-  const r = rt(rocco);
+  let r = rt(rocco);
   const trip = () => r.trip?.name;
   const st = () => rocco.getDynamicProperty("rocco:state");
   stopAll(rocco);
@@ -20,6 +20,7 @@ export default async function ({ p, rocco, overworld, run, say, inv, count, touc
     await run(1);
   }
   check("planea al lado tuyo", trip() === "fly_glide" && Math.hypot(rocco.location.x - p.location.x, rocco.location.z - p.location.z) < 4);
+  p.getComponent("minecraft:equippable").setEquipment("Mainhand", undefined); // el regalo al azar pudo ser una etiqueta
   check("volando no abre el cofre", !touch(rocco));
   const said = log.messages.length;
   say(p, "cebame un mate");
@@ -130,16 +131,52 @@ export default async function ({ p, rocco, overworld, run, say, inv, count, touc
   touch(rocco);
   await run(200);
   check("y lo desenterras", st() === "active");
-  inv(rocco).setItem(5, undefined);
 
   // ---------- cruzar un portal
   const nether = world.getDimension("minecraft:nether");
   p.dimension = nether;
   world.afterEvents.playerDimensionChange.fire({ player: p });
   await run(30);
-  check("cruza el portal con vos", rocco.dimension === nether);
+  const found = () => [overworld, nether].flatMap((d) => d.entities.filter((e) => e.typeId === "rocco:rocco" && e.isValid));
+  const things = inv(rocco).slots.filter((s) => s).length;
+  check("cruza el portal con vos y con sus cosas", found().length === 1 && found()[0].dimension === nether && inv(found()[0]).slots.filter((s) => s).length === things && things > 0);
+  rocco = found()[0];
+  // Igual, pero su zona ya se habia descargado.
+  p.dimension = overworld;
+  rocco.unloaded = true;
+  world.afterEvents.playerDimensionChange.fire({ player: p });
+  await run(60);
+  check("vuelve uno solo", found().length === 1);
+  rocco = found()[0];
+  inv(rocco).setItem(5, undefined);
+  r = rt(rocco);
+  check("lo busca aunque su zona este descargada", rocco.dimension === overworld && !rocco.unloaded);
+  // El juego lo paso solo y lo dejo en un portal que no es por donde saliste (con /tp).
+  rocco.teleport({ x: 10, y: 0, z: 10 }, { dimension: nether });
+  p.dimension = nether;
+  p.location = { x: 12, y: 0, z: 10 };
+  await run(30);
+  rocco.teleport({ x: 155, y: 0, z: 150 }, { dimension: overworld });
+  rocco.unloaded = true;
+  p.dimension = overworld;
+  p.location = { x: 2, y: 0, z: 2 };
+  world.afterEvents.playerDimensionChange.fire({ player: p });
+  await run(600);
+  check("lo busca por los portales de alrededor", found().length === 1 && !rocco.unloaded && Math.hypot(rocco.location.x - p.location.x, rocco.location.z - p.location.z) < 8);
+  say(p, "quedate aca");
+  await run(30);
+  rocco.teleport({ x: 900, y: 0, z: 900 });
+  await run(30);
+  rocco.unloaded = true;
+  say(p, "que haces?");
+  await run(20);
+  check("avisa que esta lejos", rocco.unloaded && p.inbox.some((m) => m.includes("rocco.command.far")));
+  say(p, "veni rocco");
+  await run(40);
+  check("lo llamas de lejisimo y viene", !rocco.unloaded && Math.hypot(rocco.location.x - p.location.x, rocco.location.z - p.location.z) < 6);
   p.dimension = overworld;
   rocco.teleport({ x: 2.5, y: 0, z: 0.5 }, { dimension: overworld });
   for (const key of [...overworld.blocks.keys()]) if (overworld.blocks.get(key).type.id === "minecraft:water") overworld.blocks.delete(key);
   await run(20);
+  return rocco;
 }

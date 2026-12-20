@@ -96,7 +96,7 @@ def rocco_entity():
         "rocco:follow": {
             "minecraft:behavior.follow_owner": {
                 "priority": 4, "speed_multiplier": 1.15, "start_distance": 6, "stop_distance": 2.5,
-                "can_teleport": True, "ignore_vibration": True, "max_distance": 48,
+                "can_teleport": False, "ignore_vibration": True, "max_distance": 48,  # aparecer al lado: keepup.js
             },
         },
         # A quien puede atacar para ayudarte (las tres casillas de su menu: 1 hostiles, 2 pacificos, 4

@@ -7,6 +7,7 @@ import { makeRoom, standUp } from "./activities.js";
 import { beginWalk, endWalk, halt, lookTo, restoreGoals } from "./walk.js";
 import { showGear, showInHand } from "./combat.js";
 import { settle } from "./bag.js";
+import { letUnload, stayLoaded } from "./finder.js";
 
 const FIGHT_PAUSE = 120;
 
@@ -39,6 +40,8 @@ export function startErrand(rocco, player, kind, status, make) {
   errand.gen = make(errand);
   r.errand = errand;
   beginWalk(rocco);
+  // Aunque te vayas lejos, sigue trabajando.
+  stayLoaded(rocco, 2);
   return true;
 }
 
@@ -46,6 +49,7 @@ function finish(rocco, errand, reason) {
   const r = rt(rocco);
   if (r.errand !== errand) return;
   r.errand = null;
+  letUnload(rocco);
   safe("cortar", () => errand.gen.return(undefined));
   show(rocco, undefined);
   if (reason) {

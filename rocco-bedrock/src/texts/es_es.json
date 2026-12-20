@@ -17,6 +17,8 @@
   "rocco.status.floating": "Flotando con su patito",
   "rocco.status.ender": "Comiéndose un cofre de ender",
   "rocco.chat.asleep": "§7Rocco todavía es una plantita. Tocalo para despertarlo.",
+  "rocco.command.far": "§7Rocco está lejos. Decile \"Rocco, vení\" y lo traemos.",
+  "rocco.call.searching": "§7Buscando a Rocco...",
   "rocco.command.no_rocco": "§7No tenés un Rocco en este mundo. Un operador puede hacerlo brotar con /rocco:brotar.",
   "rocco.command.already": "§7Ya tenés un Rocco en este mundo.",
   "rocco.ia.off_detail": "§7Rocco está usando sus frases propias. La IA solo funciona en un servidor dedicado con el paquete \"Rocco IA\" (ver LEEME).",

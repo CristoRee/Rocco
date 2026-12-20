@@ -46,7 +46,7 @@ const p = addPlayer("Dev");
 world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
 await run(80);
 const overworld = world.getDimension("minecraft:overworld");
-const rocco = overworld.getEntities({ type: "rocco:rocco" })[0];
+let rocco = overworld.getEntities({ type: "rocco:rocco" })[0];
 check("Rocco brota al entrar", !!rocco);
 check("brota plantado", rocco.getDynamicProperty("rocco:state") === "plant" && rocco.getProperty("rocco:plant") === true);
 check("muestra plant_idle", rocco.getProperty("rocco:anim") > 0);
@@ -317,7 +317,7 @@ const units = () => inv(p).slots.filter(Boolean).reduce((n, st) => n + st.amount
   check("y cuando se desocupa, si", await gifted(1200));
 }
 
-await import("./travel_sim.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, log, lastRocco, world, ItemStack }));
+rocco = await import("./travel_sim.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, log, lastRocco, world, ItemStack }));
 await import("./chores.mjs").then((m) => m.default({ p, rocco, overworld, run, say, inv, count, touch, check, ui, log, options, lastRocco, world }));
 
 const roccoWarns = log.warns.filter((w) => w.startsWith("[Rocco]") && !w.includes("listo") && !w.includes("brotado"));

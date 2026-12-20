@@ -11,6 +11,7 @@ import { hasLines, line } from "./offline.js";
 import { clearTask } from "./activities.js";
 import { stopShare } from "./share.js";
 import { restoreGoals, spotNear } from "./walk.js";
+import { moveTo } from "./cross.js";
 import { chance, dist2, now, passable, safe, standable } from "./util.js";
 
 const FLY = { side: 1.5, back: 1, snap: 24 };
@@ -147,7 +148,7 @@ function waterDepth(rocco) {
 }
 
 /** Agua abierta al lado tuyo, para caer o aparecer flotando ahi. */
-function waterSpotNear(player) {
+export function waterSpotNear(player) {
   const { x, y, z } = player.location;
   let best;
   let bestScore = Infinity;
@@ -171,7 +172,7 @@ const headUnder = (player) => isWater(blockAt(player.dimension, player.getHeadLo
 
 const riddenBy = (entity) => safe("montado", () => entity.getComponent("minecraft:riding")?.entityRidingOn);
 const isFlying = (o, ridden) => o.isGliding || (o.isFlying && !o.isOnGround && !ridden);
-const hasTarget = (rocco) => {
+export const hasTarget = (rocco) => {
   const target = safe("pelea", () => rocco.target);
   return !!target?.isValid && !target.typeId.startsWith("rocco:");
 };
@@ -471,8 +472,7 @@ function towards(rocco, o) {
 function bring(rocco, o) {
   const at = (o.isInWater ? waterSpotNear(o) : undefined) ?? spotNear(o);
   magicPuff(rocco.dimension, rocco.location);
-  safe("alcanzarte", () => rocco.teleport(at, { dimension: o.dimension }));
-  magicPuff(rocco.dimension, at);
+  moveTo(rocco, o.dimension, at, () => magicPuff(o.dimension, at));
 }
 
 /** Nadando con vos va a tu ritmo, a un costado; quieto, te deja lugar. */

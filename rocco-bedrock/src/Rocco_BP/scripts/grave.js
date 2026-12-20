@@ -13,6 +13,8 @@ import { applyTargets, gear, takeOff, targetsOf } from "./combat.js";
 import { drop, settle } from "./bag.js";
 import { inventoryOf, listItems } from "./items.js";
 import { endTrip } from "./travel.js";
+import { comesAlong, findRocco, lastSeen, letUnload, stayLoaded } from "./finder.js";
+import { moveTo } from "./cross.js";
 import { spotNear } from "./walk.js";
 import { ANIMS } from "./gen/anims.js";
 
@@ -27,23 +29,6 @@ const tellOwner = (rocco, message) => {
 };
 const coords = (at) => Math.floor(at.x) + ", " + Math.floor(at.y) + ", " + Math.floor(at.z);
 const isAlive = (player) => (player.getComponent("minecraft:health")?.currentValue ?? 1) > 0;
-
-// Mientras espera para aparecer cerca tuyo, que el juego no descargue ese lugar si te vas lejos.
-const areaOf = (rocco) => "rocco" + rocco.id.replace(/\D/g, "").slice(-12);
-
-function stayLoaded(rocco) {
-  const { x, y, z } = rocco.location;
-  safe("zona", () => rocco.dimension.runCommand("tickingarea add circle " + [x, y, z].map(Math.floor).join(" ") + " 1 " + areaOf(rocco)));
-  rt(rocco).loadedIn = rocco.dimension;
-}
-
-function letUnload(rocco) {
-  const r = rt(rocco);
-  const dimension = r.loadedIn;
-  if (!dimension) return;
-  r.loadedIn = undefined;
-  safe("zona", () => dimension.runCommand("tickingarea remove " + areaOf(rocco)));
-}
 
 export function onDied(rocco) {
   if (state(rocco) !== "active") return;
@@ -105,6 +90,7 @@ function tickDying(rocco) {
   bury(rocco, o ? o.dimension : rocco.dimension, o ? o.location : rocco.location, "rocco.grave.message");
 }
 
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const SOFT = /dirt|grass_block|podzol|mycelium|mud|moss|sand/;
 
 /** A 2 o 3 bloques de ahi, en un bloque firme y entero, y mejor sobre tierra. */
@@ -124,7 +110,12 @@ function graveSpot(dimension, near) {
         const ground = at(x, y - 1, z);
         if (!standable(ground) || /slab|farmland|magma|stairs|leaves|snow_layer|path$/.test(ground.typeId)) continue;
         if (!passable(at(x, y, z)) || !passable(at(x, y + 1, z))) continue;
-        const score = Math.abs(flat - 6) + Math.abs(dy) * 4 + (SOFT.test(ground.typeId) ? 0 : 2);
+        let score = Math.abs(flat - 6) + Math.abs(dy) * 4 + (SOFT.test(ground.typeId) ? 0 : 2);
+        if (score >= bestScore) continue;
+        // El monticulo es mas grande que un bloque: que no quede medio metido en un escalon ni en el aire.
+        for (const [ax, az] of AROUND) {
+          if (!passable(at(x + ax, y, z + az)) || passable(at(x + ax, y - 1, z + az))) score += 3;
+        }
         if (score < bestScore) {
           bestScore = score;
           best = { x: x + 0.5, y, z: z + 0.5 };
@@ -144,7 +135,10 @@ function bury(rocco, dimension, near, message) {
     setData(rocco, "grave_ticks", 0);
     setData(rocco, "grave_moved", undefined);
   }
-  safe("enterrarse", () => rocco.teleport(spot, { dimension }));
+  moveTo(rocco, dimension, spot, (there) => lieDown(there, spot, message, fresh));
+}
+
+function lieDown(rocco, spot, message, fresh) {
   letUnload(rocco);
   setState(rocco, "grave");
   // Un instante despues: primero llega, despues se ve.
@@ -213,20 +207,24 @@ export function callGrave(rocco, player) {
 /** Te moriste: que no se descargue donde quedo Rocco, asi puede alcanzarte. */
 export function onOwnerDied(player) {
   const rocco = roccoOf(player);
-  if (rocco && state(rocco) === "active" && data(rocco, "follow", true) && !rt(rocco).errand) stayLoaded(rocco);
+  if (rocco && comesAlong(rocco)) stayLoaded(rocco);
 }
 
 /** Reapareciste (o cruzaste un portal): viene con vos si te estaba siguiendo. */
 export function followOwner(player) {
   const rocco = roccoOf(player);
-  if (!rocco) return;
-  const r = rt(rocco);
-  if (state(rocco) === "active" && data(rocco, "follow", true) && !r.errand && !r.scene
+  if (!rocco) {
+    // Su zona ya se descargo: se la busca y, cuando aparece, viene.
+    if (lastSeen(player)?.f) findRocco(player, () => followOwner(player));
+    return;
+  }
+  if (comesAlong(rocco)
     && (rocco.dimension.id !== player.dimension.id || dist2(rocco.location, player.location) > 16 * 16)) {
     endTrip(rocco);
-    safe("alcanzarte", () => rocco.teleport(spotNear(player), { dimension: player.dimension }));
+    moveTo(rocco, player.dimension, () => spotNear(player), letUnload);
+    return;
   }
-  if (state(rocco) !== "dying") letUnload(rocco);
+  if (state(rocco) !== "dying" && !rt(rocco).errand) letUnload(rocco);
 }
 
 const RISE_SOUNDS = { 14: ["rocco.cross_fall", 0.6], 23: ["rocco.step", 0.4], 36: ["rocco.shake_off", 0.6], 52: ["rocco.dust_pat", 0.5], 60: ["rocco.cheer", 0.6], 67: ["rocco.step", 0.15] };

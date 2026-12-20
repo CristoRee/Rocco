@@ -22,6 +22,8 @@ import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
 import { restoreGrave, tickGrave } from "./grave.js";
 import { tickEnder } from "./ender.js";
+import { keepUp } from "./keepup.js";
+import { forgetArea, lastSeen, noteWhere } from "./finder.js";
 
 const MINUTE = 1200;
 const AWAKEN_TICKS = 116;
@@ -46,7 +48,7 @@ export function spawnFor(player) {
 export function onFirstJoin(player) {
   const key = "rocco:spawned:" + player.id;
   if (world.getDynamicProperty(key)) return;
-  if (roccoOf(player)) {
+  if (roccoOf(player) || lastSeen(player)) {
     world.setDynamicProperty(key, true);
     return;
   }
@@ -187,6 +189,7 @@ function tickOne(rocco, t) {
     safe("fisica", () => rocco.triggerEvent("rocco:physics"));
     safe("fisica", () => rocco.triggerEvent("rocco:walk_end"));
     forgetTrip(rocco);
+    forgetArea(rocco);
     // 20 de vida, como en Java (los de la version anterior tenian 40).
     if (!data(rocco, "vida20", false)) {
       safe("vida", () => rocco.triggerEvent("rocco:vida"));
@@ -216,7 +219,12 @@ function tickOne(rocco, t) {
   if (t >= (r.nextTag ?? 0)) {
     r.nextTag = t + 10;
     refreshTag(rocco);
+    noteWhere(rocco);
   }
+  // Cuando cruzas un portal, el juego lo tira de golpe lejos y un tick despues lo descarga (aunque la meta
+  // de seguir tenga can_teleport en false): hay que anotar ya mismo adonde fue a parar.
+  if (r.wasAt && dist2(r.wasAt, rocco.location) > 64) noteWhere(rocco);
+  r.wasAt = { ...rocco.location };
   const s = state(rocco);
   if (s === "plant") {
     hold(rocco, "plant_idle");
@@ -234,6 +242,7 @@ function tickOne(rocco, t) {
   tickErrand(rocco, t);
   tickTruco(rocco);
   tickTravel(rocco, t);
+  keepUp(rocco, t);
   if (r.task && r.taskUntil <= t) clearTask(rocco);
   tickRegen(rocco, t);
   if (r.inFight && t - (r.lastHitAt ?? 0) > 120) onFightEnded(rocco);

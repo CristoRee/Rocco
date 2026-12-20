@@ -17,6 +17,8 @@ import { inviteTruco } from "./truco/session.js";
 import { doWork } from "./work.js";
 import { askDown, askForWolf, hopOff } from "./travel.js";
 import { callGrave } from "./grave.js";
+import { findRocco, lastSeen } from "./finder.js";
+import { moveTo } from "./cross.js";
 import { eatEnderChest } from "./ender.js";
 import { removeBackpack } from "./menu.js";
 import { unequipAll, gear } from "./combat.js";
@@ -105,10 +107,30 @@ function heardInChat(playerId, text) {
   const player = world.getPlayers().find((p) => p.id === playerId);
   if (!player) return;
   const rocco = roccoOf(player);
-  if (!rocco) return;
+  if (!rocco) {
+    if (/^\s*@?rocco\b/i.test(text)) callFromAfar(player, text, false);
+    return;
+  }
   const near = rocco.dimension.id === player.dimension.id && dist2(rocco.location, player.location) < 16 * 16;
   if (!near && !/^\s*@?rocco\b/i.test(text)) return;
   hear(rocco, player, text, false);
+}
+
+const CALLS = /\b(come|here|teleport|follow|vem|venha|volta)\b/;
+
+/** Esta en una zona descargada: si lo llamaste se lo busca y viene; si no, te avisa que esta lejos. */
+export function callFromAfar(player, text, echo = true) {
+  const asked = normalize(text);
+  if (!lastSeen(player)) player.sendMessage({ translate: "rocco.command.no_rocco" });
+  else if (!P.CALL.test(asked) && !P.FAR_CALL.test(asked) && !CALLS.test(asked)) player.sendMessage({ translate: "rocco.command.far" });
+  else {
+    player.onScreenDisplay.setActionBar({ translate: "rocco.call.searching" });
+    findRocco(player, (rocco) => {
+      if (state(rocco) !== "active") return hear(rocco, player, text, echo);
+      doVerb(rocco, player, "seguir", "");
+      return teleportToOwner(rocco);
+    });
+  }
 }
 
 export async function hear(rocco, player, message, echo = true) {
@@ -122,6 +144,11 @@ export async function hear(rocco, player, message, echo = true) {
     if (state(rocco) === "plant") player.sendMessage({ translate: "rocco.chat.asleep" });
     // Llamarlo trae su tumba al lado tuyo.
     else if (ownerId(rocco) === player.id && (P.CALL.test(normalize(text)) || P.FAR_CALL.test(normalize(text)))) callGrave(rocco, player);
+    return;
+  }
+  // Del otro lado de un portal: no te escucha, pero si lo llamaste viene.
+  if (rocco.dimension.id !== player.dimension.id) {
+    callFromAfar(player, text, false);
     return;
   }
   const normalized = normalize(text);
@@ -306,11 +333,10 @@ export function teleportToOwner(rocco) {
   magicPuff(rocco.dimension, rocco.location);
   const dir = o.getViewDirection();
   const at = { x: o.location.x - dir.x * 1.5, y: o.location.y, z: o.location.z - dir.z * 1.5 };
-  safe("teletransporte", () => rocco.teleport(at, { dimension: o.dimension }));
-  system.runTimeout(() => {
-    if (!rocco.isValid) return;
-    magicPuff(rocco.dimension, rocco.location);
-    say(rocco, line("teleport_arrived"), "smug");
-    play(rocco, "wave");
-  }, 2);
+  moveTo(rocco, o.dimension, at, (there) => system.runTimeout(() => {
+    if (!there.isValid) return;
+    magicPuff(there.dimension, there.location);
+    say(there, line("teleport_arrived"), "smug");
+    play(there, "wave");
+  }, 2));
 }
