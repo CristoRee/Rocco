@@ -33,12 +33,16 @@ PROPERTIES = {
     "rocco:armor_chest": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:armor_legs": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:armor_feet": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
-    "rocco:weapon": {"type": "int", "range": [0, 5], "default": 0, "client_sync": True},
+    "rocco:weapon": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:weapon_mat": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:shield": {"type": "bool", "default": False, "client_sync": True},
+    # Cubriendose con el escudo (fight.js): los golpes y las flechas no le hacen nada.
+    "rocco:blocking": {"type": "bool", "default": False, "client_sync": True},
 }
 
 HOSTILE_FAMILIES = ["monster"]
+# Segundos entre golpe y golpe: los 13 ticks de una espada en Java (el hacha, mas lenta, la frena fight.js).
+ATTACK_EVERY = 0.65
 
 
 def help_filter(mask):
@@ -85,7 +89,7 @@ def rocco_entity():
             "minecraft:knockback_resistance": {"value": 0.0},
             "minecraft:pushable": {"is_pushable": True, "is_pushable_by_piston": True},
             "minecraft:behavior.float": {"priority": 0},
-            "minecraft:behavior.melee_box_attack": {"priority": 2, "speed_multiplier": 1.25, "track_target": True},
+            "minecraft:behavior.melee_box_attack": {"priority": 2, "speed_multiplier": 1.25, "track_target": True, "cooldown_time": ATTACK_EVERY},
             "minecraft:behavior.hurt_by_target": {
                 "priority": 1,
                 "entity_types": {"filters": {"test": "is_family", "subject": "other", "operator": "!=", "value": "player"}},
@@ -143,7 +147,7 @@ def rocco_entity():
                 "priority": 1, "must_see": False, "reselect_targets": True, "within_radius": 64.0, "scan_interval": 2,
                 "entity_types": [{"filters": {"test": "is_family", "subject": "other", "value": "rocco_meta_%d" % n}, "max_dist": 64}],
             },
-            "minecraft:behavior.melee_box_attack": {"priority": 2, "speed_multiplier": 1.1, "track_target": True},
+            "minecraft:behavior.melee_box_attack": {"priority": 2, "speed_multiplier": 1.1, "track_target": True, "cooldown_time": ATTACK_EVERY},
         } for n in range(4)},
         # La fisica va en dos grupos que se intercambian, nunca en la base: si el grupo de sentado
         # la pisara, al sacarlo Bedrock podria dejarlo sin fisica (sin choque con el suelo).
@@ -175,6 +179,8 @@ def rocco_entity():
         "rocco:unseat": {"add": {"component_groups": ["rocco:active", "rocco:phys_normal"]},
                          "remove": {"component_groups": ["rocco:seated", "rocco:busy", "rocco:phys_seated"]}},
         "rocco:interacted": {"add": {"component_groups": ["rocco:noop"]}},
+        "rocco:target_on": {"add": {"component_groups": ["rocco:noop"]}},
+        "rocco:blocked": {"add": {"component_groups": ["rocco:noop"]}},
         "rocco:died": {"add": {"component_groups": ["rocco:grave"]},
                        "remove": {"component_groups": ["rocco:active", "rocco:follow", "rocco:stay", "rocco:hunt_hostiles", "rocco:busy"]}},
         "rocco:plant": {"add": {"component_groups": ["rocco:planted"]},
@@ -216,13 +222,17 @@ def rocco_entity():
         "minecraft:damage_sensor": {"triggers": [
             {"on_damage": {"filters": {"test": "bool_property", "domain": "rocco:safe", "operator": "==", "value": True}},
              "deals_damage": "no"},
+            *[{"on_damage": {"filters": {"test": "bool_property", "domain": "rocco:blocking", "operator": "==", "value": True}, "event": "rocco:blocked"},
+               "cause": cause, "deals_damage": "no"} for cause in ("entity_attack", "projectile")],
             {"on_damage": {"filters": {"test": "has_damage", "value": "fatal"}, "event": "rocco:died"},
              "deals_damage": "no"},
             {"cause": "fall", "deals_damage": "no"},
         ]},
         "minecraft:collision_box": {"width": 0.6, "height": 1.3},
         "minecraft:health": {"value": 20, "max": 20},
-        "minecraft:attack": {"damage": 4},
+        # El daño lo hace el script en el tick justo de la animacion (fight.js land).
+        "minecraft:attack": {"damage": 0},
+        "minecraft:on_target_acquired": {"event": "rocco:target_on", "target": "self"},
         "minecraft:movement.basic": {},
         "minecraft:navigation.walk": {
             "can_path_over_water": True, "avoid_water": True, "avoid_damage_blocks": True,
@@ -308,6 +318,24 @@ def bobber_entity():
     # Sin fisica no se la lleva la corriente.
     del entity["components"]["minecraft:physics"]
     return out
+
+
+def bottle_entity():
+    """La Roco Cola vacia que tira el jugador (bottle.js). Al pegar, el script la hace pedazos."""
+    return {
+        "format_version": "1.21.40",
+        "minecraft:entity": {
+            "description": {"identifier": "rocco:botella_lanzada", "is_spawnable": False, "is_summonable": True},
+            "components": {
+                "minecraft:type_family": {"family": ["rocco_furniture"]},
+                "minecraft:collision_box": {"width": 0.25, "height": 0.25},
+                "minecraft:physics": {},
+                "minecraft:projectile": {"gravity": 0.03, "power": 1.3, "inertia": 0.99, "liquid_inertia": 0.8, "anchor": 1, "offset": [0, -0.1, 0]},
+                "minecraft:conditional_bandwidth_optimization": {
+                    "default_values": {"max_optimized_distance": 80.0, "max_dropped_ticks": 5, "use_motion_prediction_hints": True}},
+            },
+        },
+    }
 
 
 def card_entity():
@@ -506,6 +534,7 @@ def write_all(bp, rp, java_main, java_assets, write_json):
     write_json(os.path.join(bp, "entities", "truco_silla.json"), furniture_entity("truco_silla", True), pretty=True)
     write_json(os.path.join(bp, "entities", "truco_carta.json"), card_entity(), pretty=True)
     write_json(os.path.join(bp, "entities", "boya.json"), bobber_entity(), pretty=True)
+    write_json(os.path.join(bp, "entities", "botella_lanzada.json"), bottle_entity(), pretty=True)
     for n in range(4):
         write_json(os.path.join(bp, "entities", "meta_%d.json" % n), marker_entity(n), pretty=True)
     for name, data in items().items():

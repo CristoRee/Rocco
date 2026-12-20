@@ -120,6 +120,36 @@ def clean_geometry():
     print("modelos: %d caras transparentes sacadas, %d ajustadas" % tuple(total))
 
 
+# Como agarra la botella rota (RoccoRenderer.BOTTLE_GRIP): corrimiento en pixeles desde la mano, giro en X y escala.
+BOTTLE_GRIP = {"move": (0, 0.3, -2.66), "turn": -90, "scale": 0.4}
+
+
+def bottle_in_hand():
+    """La botella rota como un arma mas del modelo: son los cubos de su item, puestos donde los dibuja Java
+    (atado a la mano como item del juego quedaba flotando arriba de la cabeza)."""
+    folder = os.path.join(RP, "models", "entity")
+    geo = read_json(os.path.join(folder, "rocco.geo.json"))
+    model = geo["minecraft:geometry"][0]
+    item = read_json(os.path.join(folder, "item_botella_rota.geo.json"))["minecraft:geometry"][0]
+    hand = next(b for b in model["bones"] if b["name"] == "item_right")["pivot"]
+    # Bedrock tiene la x al reves; el giro en X cambia de signo.
+    pivot = [hand[0] - BOTTLE_GRIP["move"][0], hand[1] + BOTTLE_GRIP["move"][1], hand[2] + BOTTLE_GRIP["move"][2]]
+    k = BOTTLE_GRIP["scale"]
+    zoom = model["description"]["texture_width"] / item["description"]["texture_width"]
+    cubes = []
+    for cube in next(b for b in item["bones"] if b["name"] == "model")["cubes"]:
+        out = {**cube, "origin": [round(pivot[i] + cube["origin"][i] * k, 4) for i in range(3)],
+               "size": [round(v * k, 4) for v in cube["size"]],
+               "uv": {side: {key: [round(v * zoom, 4) for v in value] if key in ("uv", "uv_size") else value
+                             for key, value in face.items()} for side, face in cube["uv"].items()}}
+        if "pivot" in cube:
+            out["pivot"] = [round(pivot[i] + cube["pivot"][i] * k, 4) for i in range(3)]
+        cubes.append(out)
+    model["bones"].append({"name": "weapon_bottle", "parent": "item_right", "pivot": [round(v, 4) for v in pivot],
+                           "rotation": [-BOTTLE_GRIP["turn"], 0, 0], "cubes": cubes})
+    write_json(os.path.join(folder, "rocco.geo.json"), geo)
+
+
 def held_geometry():
     """El mismo modelo con lo que tiene en la mano colgado de "held": se usa mientras come, toma o regala."""
     folder = os.path.join(RP, "models", "entity")
@@ -459,6 +489,7 @@ def main():
     import item_gen
     item_gen.write_all(ASSETS, RP, read_json, write_json)
     clean_geometry()
+    bottle_in_hand()
     held_geometry()
     import portrait
     import ui_gen

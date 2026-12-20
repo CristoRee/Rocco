@@ -20,11 +20,13 @@ const ARMOR_POINTS = {
   leather: [1, 3, 2, 1], chainmail: [2, 5, 4, 1], iron: [2, 6, 5, 2], gold: [2, 5, 3, 1],
   diamond: [3, 8, 6, 3], netherite: [3, 8, 6, 3], turtle: [2, 0, 0, 0], copper: [2, 4, 3, 1],
 };
+// Lo que suma cada arma, como en Java (RoccoGear), a los 2 de la piña de Rocco.
+const PUNCH_DAMAGE = 2;
 const WEAPON_DAMAGE = {
-  weapon_sword: { wood: 4, stone: 5, copper: 5, iron: 6, gold: 4, diamond: 7, netherite: 8 },
-  weapon_axe: { wood: 7, stone: 9, copper: 9, iron: 9, gold: 7, diamond: 9, netherite: 10 },
+  weapon_sword: { wood: 3, stone: 4, copper: 4, iron: 5, gold: 3, diamond: 6, netherite: 7 },
+  weapon_axe: { wood: 6, stone: 8, copper: 8, iron: 8, gold: 6, diamond: 8, netherite: 9 },
 };
-const BASE_DAMAGE = 4;
+const TOUGHNESS = { diamond: 2, netherite: 3 };
 
 function materialOf(id) {
   const name = id.replace("minecraft:", "");
@@ -58,6 +60,7 @@ function weaponLook(id) {
   if (id === "minecraft:trident") return { kind: "weapon_trident", mat: "special" };
   if (id === "minecraft:bow") return { kind: "weapon_bow", mat: "special" };
   if (id === "minecraft:crossbow") return { kind: "weapon_crossbow", mat: "special" };
+  if (id === "rocco:botella_rota") return { kind: "weapon_bottle", mat: "special" };
   if (id.endsWith("_sword")) return { kind: "weapon_sword", mat: lookOf(materialOf(id)) };
   if (id.endsWith("_axe")) return { kind: "weapon_axe", mat: lookOf(materialOf(id)) };
   return null;
@@ -136,7 +139,7 @@ export function equipFrom(rocco, player, stack, quiet = false) {
   setJson(rocco, "gear", g);
   setJson(rocco, "gear_data", { ...json(rocco, "gear_data", {}), [slot]: details(stack) });
   showGear(rocco);
-  sound(rocco, "rocco.backpack_equip", 0.8);
+  if (stack.typeId !== "rocco:botella_rota" || !quiet) sound(rocco, "rocco.backpack_equip", 0.8);
   if (quiet) return old;
   if (showOff(rocco, "equip_proud")) setFace(rocco, "smug", 60);
   return true;
@@ -164,10 +167,6 @@ export function applyTargets(rocco, mask) {
   safe("objetivos", () => rocco.triggerEvent(mask & 1 ? "rocco:hunt_on" : "rocco:hunt_off"));
 }
 
-export function armorValue(slot, id) {
-  return ARMOR_POINTS[materialOf(id)]?.[SLOTS.indexOf(slot)] ?? 0;
-}
-
 function armorPoints(rocco) {
   const g = gear(rocco);
   let points = 0;
@@ -178,44 +177,108 @@ function armorPoints(rocco) {
   return points;
 }
 
-export function weaponDamage(rocco, id = gear(rocco).main) {
+function weaponBonus(id) {
+  if (id === "rocco:botella_rota") return 2;
   const look = weaponLook(id);
-  if (id === "rocco:botella_rota") return 3;
-  if (!look) return BASE_DAMAGE;
-  const table = WEAPON_DAMAGE[look.kind];
-  const real = materialOf(id);
-  if (table && table[real]) return table[real];
-  if (look.kind === "weapon_trident") return 9;
-  return BASE_DAMAGE;
+  if (look?.kind === "weapon_trident") return 8;
+  return WEAPON_DAMAGE[look?.kind]?.[materialOf(id)] ?? 0;
 }
 
-export function attackAnim(rocco) {
-  const look = weaponLook(gear(rocco).main);
-  if (!look) return "attack_punch";
-  if (look.kind === "weapon_axe") return "attack_chop";
-  if (look.kind === "weapon_trident") return "attack_thrust";
-  return "attack_swing";
+/** Lo que saca con esa arma y esos encantamientos. */
+export function weaponDamage(id, magic = [], target) {
+  let damage = PUNCH_DAMAGE + weaponBonus(id);
+  const family = (name) => !!target && !!safe("familia", () => target.getComponent("minecraft:type_family")?.hasTypeFamily(name));
+  for (const [name, level] of magic) {
+    if (/sharpness/.test(name)) damage += 0.5 * level + 0.5;
+    else if (/smite/.test(name) && family("undead")) damage += 2.5 * level;
+    else if (/bane_of/.test(name) && family("arthropod")) damage += 2.5 * level;
+  }
+  return damage;
 }
 
-let extraHit = false;
+/** Para elegir lo mejor que lleva: las armas por daño (el arco solo si no hay otra cosa) y la armadura por defensa. */
+export function gearValue(slot, id, magic = []) {
+  if (!id) return -1;
+  const extra = magic.length;
+  if (slot === "off") return 1 + extra;
+  if (slot !== "main") {
+    const material = materialOf(id);
+    return (ARMOR_POINTS[material]?.[SLOTS.indexOf(slot)] ?? 0) * 10 + (TOUGHNESS[material] ?? 0) * 4 + extra;
+  }
+  if (/bow$/.test(id)) return 2 + extra;
+  if (id === "minecraft:trident") return 17 + extra;
+  return (/_axe$/.test(id) ? 9 : 10) + weaponBonus(id) + extra;
+}
 
-/** Rocco le pego a algo: su animacion y el daño extra del arma. */
-export function onRoccoHit(rocco, target) {
-  const r = rt(rocco);
-  if (!r.task && !r.scene) play(rocco, attackAnim(rocco));
-  setFace(rocco, "angry", 40);
-  if (!r.inFight) {
-    r.inFight = true;
-    if (!r.lastFightLine || now() - r.lastFightLine > 400) {
-      r.lastFightLine = now();
-      say(rocco, line("combat_start"), "angry");
+// ---------------------------------------------------------------- desgaste y encantamientos
+
+/** Desgaste (d) y encantamientos (e) de lo que tiene puesto en ese lugar. */
+export function gearDetails(rocco, slot) {
+  return json(rocco, "gear_data", {})[slot] ?? {};
+}
+
+const limits = new Map();
+
+function maxWear(id) {
+  if (!limits.has(id)) {
+    // En una variable: si nadie tiene el item, el juego lo tira y el componente deja de contestar.
+    const stack = safe("desgaste", () => new ItemStack(id, 1));
+    limits.set(id, safe("desgaste", () => stack?.getComponent("minecraft:durability")?.maxDurability) ?? 0);
+    if (!stack) return 0;
+  }
+  return limits.get(id);
+}
+
+/** Se gasta un poco, como lo tuyo (Irrompible lo salva a veces). Devuelve true si se rompio. */
+export function wearPart(rocco, slot, amount) {
+  const g = gear(rocco);
+  const max = g[slot] ? maxWear(g[slot]) : 0;
+  if (!max) return false;
+  const all = json(rocco, "gear_data", {});
+  const mine = { ...all[slot] };
+  const tough = mine.e?.find(([id]) => /unbreaking/.test(id))?.[1] ?? 0;
+  const odds = tough ? (slot === "main" ? 1 / (tough + 1) : 0.6 + 0.4 / (tough + 1)) : 1;
+  let worn = 0;
+  for (let i = 0; i < amount; i++) if (Math.random() < odds) worn++;
+  if (!worn) return false;
+  mine.d = (mine.d ?? 0) + worn;
+  const broken = mine.d >= max;
+  if (broken) {
+    delete g[slot];
+    delete all[slot];
+    setJson(rocco, "gear", g);
+  } else all[slot] = mine;
+  setJson(rocco, "gear_data", all);
+  if (broken) {
+    showGear(rocco);
+    sound(rocco, "random.break", 0.8);
+  }
+  return broken;
+}
+
+/** Cuanto del golpe le frena la armadura (0 a 1), con sus encantamientos de proteccion. */
+function protection(rocco, cause) {
+  let magic = 0;
+  for (const slot of SLOTS) {
+    for (const [id, level] of gearDetails(rocco, slot).e ?? []) {
+      if (/(^|:)protection$/.test(id)) magic += level;
+      else if (/fire_protection/.test(id) && /fire|lava|magma/i.test(cause ?? "")) magic += level * 2;
+      else if (/blast_protection/.test(id) && /explosion/i.test(cause ?? "")) magic += level * 2;
+      else if (/projectile_protection/.test(id) && cause === "projectile") magic += level * 2;
     }
   }
-  const extra = weaponDamage(rocco) - BASE_DAMAGE;
-  if (extra > 0 && !extraHit) {
-    extraHit = true;
-    safe("daño extra", () => target.applyDamage(extra, { cause: "entityAttack", damagingEntity: rocco }));
-    extraHit = false;
+  const through = (1 - Math.min(0.8, armorPoints(rocco) * 0.04)) * (1 - Math.min(20, magic) * 0.04);
+  return 1 - through;
+}
+
+const WEARS_ARMOR = /entityAttack|projectile|[eE]xplosion|fire|lava|magma|contact|anvil|fallingBlock/;
+
+function wearArmor(rocco, amount, cause) {
+  if (!WEARS_ARMOR.test(cause ?? "")) return;
+  const g = gear(rocco);
+  for (const slot of SLOTS) {
+    if (!g[slot] || (/fire|lava|magma/.test(cause) && g[slot].includes("netherite"))) continue;
+    wearPart(rocco, slot, Math.max(1, Math.floor(amount / 4)));
   }
 }
 
@@ -232,9 +295,10 @@ export function onRoccoHurt(rocco, amount, source) {
   const r = rt(rocco);
   // Jugando al truco, un manotazo sin querer del que juega no cuenta.
   const byAccident = game && attacker && attacker.id === ownerId(rocco);
-  const refund = byAccident ? amount : amount * Math.min(0.8, armorPoints(rocco) * 0.04);
+  const refund = byAccident ? amount : amount * protection(rocco, source?.cause);
   if (refund > 0) safe("vida", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + refund)));
   if (byAccident) return;
+  wearArmor(rocco, amount, source?.cause);
   if (game) endTruco(game);
   dropCooking(rocco);
   // En pleno trabajo lo deja un momento para defenderse, y despues sigue.
@@ -268,12 +332,4 @@ function shove(rocco, attacker) {
     const d = Math.hypot(dx, dz) || 1;
     safe("empujon", () => rocco.applyKnockback({ x: (dx / d) * 0.8, z: (dz / d) * 0.8 }, 0.32));
   }, 2);
-}
-
-export function onFightEnded(rocco) {
-  const r = rt(rocco);
-  if (r.inFight) {
-    r.inFight = false;
-    say(rocco, line("combat_win"), "smug");
-  }
 }

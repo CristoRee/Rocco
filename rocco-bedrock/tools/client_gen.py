@@ -44,11 +44,11 @@ ARMOR_BONES = {
     "legs": ["armor_legs", "armor_legs_right", "armor_legs_left"],
     "feet": ["armor_feet_right", "armor_feet_left"],
 }
-WEAPON_BONES = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow", "weapon_shield"]
+WEAPON_BONES = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow", "weapon_bottle", "weapon_shield"]
 # El orden de las propiedades rocco:armor_* (0 = nada).
 ARMOR_MATERIALS = ["leather", "chainmail", "iron", "gold", "diamond", "netherite", "turtle"]
 # rocco:weapon (0 = nada): que hueso. rocco:weapon_mat: con que textura.
-WEAPON_KINDS = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow"]
+WEAPON_KINDS = ["weapon_sword", "weapon_axe", "weapon_trident", "weapon_bow", "weapon_crossbow", "weapon_bottle"]
 WEAPON_MATERIALS = ["wood", "stone", "iron", "gold", "diamond", "netherite", "special"]
 
 
@@ -263,6 +263,7 @@ def client_entity(anim_names, particles, sounds, index):
         textures["armor_" + m] = "textures/entity/rocco/rocco_armor_" + m
     for m in WEAPON_MATERIALS:
         textures["weapon_" + m] = "textures/entity/rocco/rocco_weapon_" + m
+    textures["bottle"] = "textures/entity/rocco/items/roco_cola_atlas"
     closed = [i for i, f in enumerate(rocco_data.FACES) if f in rocco_data.EYES_CLOSED]
     closed_expr = " || ".join("v.face_shown == %d" % i for i in closed)
     fx = {}
@@ -272,7 +273,10 @@ def client_entity(anim_names, particles, sounds, index):
     renders = [{"controller.render.rocco.body": here}]
     for slot in ARMOR_BONES:
         renders.append({"controller.render.rocco.armor_" + slot: "%s && q.property('rocco:armor_%s') > 0" % (here, slot)})
-    renders.append({"controller.render.rocco.weapon": here + " && q.property('rocco:weapon') > 0 && v.hands_free"})
+    bottle = WEAPON_KINDS.index("weapon_bottle") + 1
+    armed = here + " && v.hands_free && q.property('rocco:weapon') "
+    renders.append({"controller.render.rocco.weapon": armed + "> 0 && q.property('rocco:weapon') != %d" % bottle})
+    renders.append({"controller.render.rocco.bottle": armed + "== %d" % bottle})
     renders.append({"controller.render.rocco.shield": here + " && q.property('rocco:shield') && v.hands_free"})
     return {
         "format_version": "1.10.0",
@@ -342,6 +346,14 @@ def render_controllers(kids, ranges, index):
         "textures": ["Array.weapon[q.property('rocco:weapon_mat')]"],
         "part_visibility": gear_visibility(kids, set()) + [
             {b: "q.property('rocco:weapon') == %d" % (i + 1)} for i, b in enumerate(WEAPON_KINDS)],
+    }
+    # La botella rota (build.bottle_in_hand) usa la textura de su item, que no tiene nada que ver con la del
+    # cuerpo: en esta pasada no se ve nada mas que ella.
+    rc["controller.render.rocco.bottle"] = {
+        "geometry": BODY,
+        "materials": [{"*": "Material.gear"}],
+        "textures": ["Texture.bottle"],
+        "part_visibility": [{"*": "0"}, {"weapon_bottle": "1"}],
     }
     rc["controller.render.rocco.shield"] = {
         "geometry": BODY,
@@ -456,6 +468,24 @@ def bobber_client(write_json, rp):
     } for name, key in (("boya", "default"), ("hilo", "hilo"))}
 
 
+def bottle_client(write_json, rp):
+    """La botella vacia en el aire: el mismo modelo que en la mano, dando vueltas."""
+    write_json(os.path.join(rp, "animations", "rocco_botella.animation.json"), {
+        "format_version": "1.8.0", "animations": {"animation.rocco_botella.vuelo": {"loop": True, "bones": {
+            "hand": {"position": [0, 2, 0], "scale": 0.5},
+            "display": {"rotation": ["q.life_time * 720", "-q.target_y_rotation", 0]}}}}}, pretty=True)
+    write_json(os.path.join(rp, "entity", "botella_lanzada.entity.json"), {
+        "format_version": "1.10.0", "minecraft:client_entity": {"description": {
+            "identifier": "rocco:botella_lanzada", "materials": {"default": "entity_alphatest"},
+            "textures": {"default": "textures/entity/rocco/items/roco_cola_atlas"},
+            "geometry": {"default": "geometry.rocco.botella_lanzada"},
+            "animations": {"vuelo": "animation.rocco_botella.vuelo"},
+            "scripts": {"animate": ["vuelo"]},
+            "render_controllers": ["controller.render.rocco.botella"]}}}, pretty=True)
+    return {"controller.render.rocco.botella": {
+        "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"]}}
+
+
 def furniture(write_json, rp):
     for name, anims in (("truco_mesa", ["aparecer"]), ("truco_silla", ["aparecer"])):
         extra = json.load(open(os.path.join(rp, "animations", name + ".animation.json"), encoding="utf-8"))
@@ -500,6 +530,7 @@ def furniture(write_json, rp):
                 "render_controllers": ["controller.render.default"]}}}, pretty=True)
     controllers.update(card_client(write_json, rp))
     controllers.update(bobber_client(write_json, rp))
+    controllers.update(bottle_client(write_json, rp))
     write_json(os.path.join(rp, "render_controllers", "rocco_furniture.render_controllers.json"), {
         "format_version": "1.10.0", "render_controllers": controllers}, pretty=True)
 

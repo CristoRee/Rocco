@@ -9,13 +9,13 @@ import { gesture, rest, show, tell } from "./errand.js";
 import { carried, count, keep, take } from "./bag.js";
 import { inventoryOf, isFood } from "./items.js";
 import { BAD_FOOD, consumeAnim, consumed, potionOf } from "./consume.js";
-import { armorValue, attackAnim, equipFrom, gear, gearSlot, weaponDamage } from "./combat.js";
+import { equipFrom, gear, gearDetails, gearSlot, gearValue } from "./combat.js";
+import { alive, brawl } from "./fight.js";
 import { entityIn, itemText } from "./names.js";
 import { blockAt, findBlocks } from "./storage.js";
 import { noise } from "./dig.js";
 
 const monster = (e) => !!safe("familia", () => e.getComponent("minecraft:type_family")?.hasTypeFamily("monster"));
-const alive = (e) => e.isValid && (safe("vida", () => e.getComponent("minecraft:health")?.currentValue) ?? 0) > 0;
 const living = (e) => !e.typeId.startsWith("rocco:") && !/^minecraft:(armor_stand|item|arrow|xp_orb|npc)$/.test(e.typeId) && alive(e);
 
 /** Los que andan cerca de Rocco o tuyo, del mas cercano al mas lejano. */
@@ -64,33 +64,6 @@ export function findTarget(rocco, player, text) {
   return near.find((e) => e.nameTag && text.includes(e.nameTag.toLowerCase())) ?? near.find(monster);
 }
 
-const ARROW = (s) => s.typeId === "minecraft:arrow";
-
-function* shoot(rocco, target) {
-  halt(rocco);
-  lookTo(rocco, target.location);
-  const crossbow = gear(rocco).main === "minecraft:crossbow";
-  yield* rest(Math.max(10, play(rocco, crossbow ? "crossbow_charge" : "bow_draw")));
-  if (!alive(target) || !take(inventoryOf(rocco), ARROW, 1).length) return;
-  lookTo(rocco, target.location);
-  const from = { x: rocco.location.x, y: rocco.location.y + 0.8, z: rocco.location.z };
-  const to = { x: target.location.x - from.x, y: target.location.y + 0.7 - from.y, z: target.location.z - from.z };
-  const flat = Math.hypot(to.x, to.z);
-  const len = Math.hypot(flat, to.y) || 1;
-  from.x += (to.x / len) * 0.8;
-  from.z += (to.z / len) * 0.8;
-  safe("flecha", () => {
-    const arrow = rocco.dimension.spawnEntity("minecraft:arrow", from);
-    const flight = arrow.getComponent("minecraft:projectile");
-    flight.owner = rocco;
-    // Un poco para arriba segun la distancia, por la caida.
-    const speed = 2.4;
-    flight.shoot({ x: (to.x / len) * speed, y: (to.y / len) * speed + flat * 0.022, z: (to.z / len) * speed });
-  });
-  noise(rocco, crossbow ? "crossbow.shoot" : "random.bow", rocco.location, 0.8);
-  yield* rest(Math.max(8, play(rocco, crossbow ? "crossbow_shoot" : "bow_release")));
-}
-
 export function* attack(rocco, errand, text) {
   drawWeapon(rocco, text);
   const target = findTarget(rocco, errand.player, text);
@@ -102,31 +75,7 @@ export function* attack(rocco, errand, text) {
     tell(rocco, "attack_owner", {}, "smug");
     return;
   }
-  // Pegarle hace que le peguen: no tiene que soltar la pelea por eso.
-  errand.fighting = true;
-  const until = now() + 20 * 60;
-  while (alive(target) && now() < until) {
-    if (target.dimension.id !== rocco.dimension.id || dist2(target.location, rocco.location) > 40 * 40) break;
-    setFace(rocco, "angry", 40);
-    const far = Math.sqrt(dist2(target.location, rocco.location));
-    if (/bow$/.test(gear(rocco).main ?? "") && far > 3 && far < 18 && count(inventoryOf(rocco), ARROW)) {
-      yield* shoot(rocco, target);
-      continue;
-    }
-    if (!(yield* goTo(rocco, target, 2, { seconds: 12, blink: false }))) {
-      if (!alive(target) || !(yield* goTo(rocco, target, 2, { seconds: 3 }))) break;
-    }
-    lookTo(rocco, target.location);
-    const ticks = play(rocco, attackAnim(rocco));
-    yield* rest(5);
-    if (alive(target) && dist2(target.location, rocco.location) < 3.4 * 3.4) {
-      safe("golpe", () => target.applyDamage(weaponDamage(rocco), { cause: "entityAttack", damagingEntity: rocco }));
-      noise(rocco, "game.player.attack.strong", target.location, 0.6);
-    }
-    yield* rest(Math.max(8, Math.min(ticks, 16) - 5));
-  }
-  errand.fighting = false;
-  if (!alive(target)) say(rocco, line("combat_win"), "smug");
+  yield* brawl(rocco, errand, target);
 }
 
 // ---------------------------------------------------------------- comer
@@ -241,20 +190,26 @@ export function* drinkPotion(rocco, errand, text) {
 
 // ---------------------------------------------------------------- equiparse
 
-const value = (slot, id) => (!id ? -1 : slot === "off" ? 1 : slot === "main" ? weaponDamage(undefined, id) : armorValue(slot, id));
+const magicOf = (stack) => safe("encantamientos", () => stack.getComponent("minecraft:enchantable")?.getEnchantments())?.map((e) => [e.type.id, e.level]) ?? [];
 
 /** Se pone lo mejor que lleve en su cofre. */
 export function equipBest(rocco) {
   let changed = false;
   for (const slot of ["head", "chest", "legs", "feet", "main", "off"]) {
-    let best = value(slot, gear(rocco)[slot]);
-    let id;
-    for (const { stack } of carried(rocco)) {
-      if (gearSlot(stack.typeId) !== slot || value(slot, stack.typeId) <= best) continue;
-      best = value(slot, stack.typeId);
-      id = stack.typeId;
+    let best = gearValue(slot, gear(rocco)[slot], gearDetails(rocco, slot).e);
+    let pick;
+    for (const c of carried(rocco)) {
+      if (gearSlot(c.stack.typeId) !== slot) continue;
+      const worth = gearValue(slot, c.stack.typeId, magicOf(c.stack));
+      if (worth <= best) continue;
+      best = worth;
+      pick = c;
     }
-    if (id) changed = wearOne(rocco, (x) => x === id, false) || changed;
+    if (!pick) continue;
+    inventoryOf(rocco).setItem(pick.slot, undefined);
+    const old = equipFrom(rocco, undefined, pick.stack, true);
+    if (old) keep(rocco, old);
+    changed = true;
   }
   if (!changed) tell(rocco, "equip_nothing", {}, "bored");
   else if (rt(rocco).pose === "stand") setFace(rocco, "smug", 60);

@@ -201,6 +201,88 @@ export default async function chores({ p, rocco, overworld, run, say, inv, count
   ok("puerta: termina", await job("abri la puerta"));
   ok("puerta: queda abierta", overworld.getBlock({ x: 5, y: 0, z: 5 }).permutation.getState("open_bit") === true);
 
+  // ---------- pelear solo: postura, daño, escudo, desgaste, botella
+  {
+    const { world } = await import("@minecraft/server");
+    const { equipFrom, gear, gearDetails } = await import("./combat.js");
+    const { ANIMS } = await import("./gen/anims.js");
+    const playing = (name) => rocco.getProperty("rocco:anim") === ANIMS[name].id;
+    const trigger = (eventId) => world.afterEvents.dataDrivenEntityTrigger.fire({ entity: rocco, eventId });
+    const always = Math.random;
+    const fresh = async (x) => {
+      await reset();
+      rt(rocco).fight = null;
+      rt(rocco).calmUntil = 0;
+      return overworld.spawnEntity("minecraft:zombie", { x, y: 0, z: 1.5 });
+    };
+    let foe = await fresh(3.5);
+    equipFrom(rocco, undefined, new ItemStack("minecraft:iron_sword", 1), true);
+    trigger("rocco:target_on");
+    await run(3);
+    ok("pelea: se pone en guardia", playing("combat_idle"));
+    log.damage = [];
+    world.afterEvents.entityHitEntity.fire({ damagingEntity: rocco, hitEntity: foe });
+    await run(2);
+    ok("pelea: tira el golpe", playing("attack_swing") && log.damage.length === 0);
+    await run(6);
+    ok("pelea: la espada de hierro saca 7", log.damage[0] === "minecraft:zombie 7");
+    ok("pelea: la espada se gasta", gearDetails(rocco, "main").d === 1);
+    equipFrom(rocco, undefined, new ItemStack("minecraft:shield", 1), true);
+    world.afterEvents.entityHitEntity.fire({ damagingEntity: rocco, hitEntity: foe });
+    await run(16);
+    ok("pelea: con escudo se cubre", rocco.getProperty("rocco:blocking") && playing("shield_block"));
+    trigger("rocco:blocked");
+    await run(2);
+    ok("pelea: el escudo suena", log.sounds.includes("item.shield.block"));
+    foe.applyDamage(50);
+    await run(5);
+    ok("pelea: baja el escudo al ganar", !rocco.getProperty("rocco:blocking") && !rt(rocco).fight);
+    await run(80);
+    ok("pelea: vuelve a lo de siempre", !playing("combat_idle"));
+    const { takeOff } = await import("./combat.js");
+    takeOff(rocco, "main");
+    takeOff(rocco, "off");
+    Math.random = () => 0.1;
+    foe = await fresh(8);
+    trigger("rocco:target_on");
+    await run(3);
+    ok("botella: la rompe para pelear", playing("bottle_smash"));
+    Math.random = always;
+    await run(45);
+    ok("botella: le queda el pico", gear(rocco).main === "rocco:botella_rota" && !rt(rocco).errand);
+    for (let i = 0; i < 40; i++) {
+      foe.getComponent("minecraft:health").currentValue = 20;
+      rocco.teleport({ x: 7, y: 0, z: 1.5 });
+      world.afterEvents.entityHitEntity.fire({ damagingEntity: rocco, hitEntity: foe });
+      await run(13);
+    }
+    ok("botella: a los 40 golpes se hace pedazos", !gear(rocco).main && log.particles.includes("rocco:glass_shard"));
+    foe = await fresh(9);
+    equipFrom(rocco, undefined, new ItemStack("minecraft:bow", 1), true);
+    give("minecraft:arrow", 5);
+    const shots = log.events.filter((e) => e === "flecha").length;
+    trigger("rocco:target_on");
+    await run(90);
+    ok("arco: dispara solo", log.events.filter((e) => e === "flecha").length >= shots + 2 && count(rocco, "minecraft:arrow") <= 3);
+    foe.applyDamage(50);
+    await run(60);
+    ok("arco: termina al ganar", !rt(rocco).errand && !rt(rocco).fight);
+    takeOff(rocco, "main");
+    // La que tiras vos.
+    inv(p).setItem(0, new ItemStack("rocco:roco_cola_empty", 2));
+    const use = () => world.afterEvents.itemUse.fire({ source: p, itemStack: inv(p).getItem(0) });
+    use();
+    ok("botella: se tira", log.events.includes("botella") && inv(p).getItem(0).amount === 1);
+    const flying = overworld.getEntities({ type: "rocco:botella_lanzada" })[0];
+    world.afterEvents.projectileHitBlock.fire({ projectile: flying, dimension: overworld, location: flying.location });
+    ok("botella: se rompe al pegar", !flying.isValid);
+    p.isSneaking = true;
+    p.looking = { x: 3, y: -1, z: 3 };
+    use();
+    ok("botella: agachado queda la botella rota", inv(p).slots.some((i) => i?.typeId === "rocco:botella_rota") && !inv(p).slots.some((i) => i?.typeId === "rocco:roco_cola_empty"));
+    p.isSneaking = false;
+  }
+
   // ---------- pescar, encantar, lugares
   await reset();
   for (let x = 6; x < 10; x++) for (let z = 0; z < 4; z++) overworld.put(x, -1, z, "minecraft:water");

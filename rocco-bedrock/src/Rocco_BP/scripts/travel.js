@@ -172,10 +172,7 @@ const headUnder = (player) => isWater(blockAt(player.dimension, player.getHeadLo
 
 const riddenBy = (entity) => safe("montado", () => entity.getComponent("minecraft:riding")?.entityRidingOn);
 const isFlying = (o, ridden) => o.isGliding || (o.isFlying && !o.isOnGround && !ridden);
-export const hasTarget = (rocco) => {
-  const target = safe("pelea", () => rocco.target);
-  return !!target?.isValid && !target.typeId.startsWith("rocco:");
-};
+export const hasTarget = (rocco) => !!rt(rocco).fight;
 
 /** Va con vos si te esta siguiendo, esta libre y en tu mundo. */
 function accompanies(rocco, o) {

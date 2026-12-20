@@ -19,6 +19,7 @@ function signal() {
 export const CommandPermissionLevel = { Any: 0, GameDirectors: 1, Admin: 2 };
 export const CustomCommandParamType = { String: "String", Integer: "Integer" };
 export const CustomCommandStatus = { Success: 0, Failure: 1 };
+export const GameMode = { Creative: "Creative", Survival: "Survival" };
 export const HudVisibility = { Hide: 0, Reset: 1 };
 export const HudElement = { HorseHealth: 10 };
 
@@ -34,7 +35,7 @@ const ITEMS = new Set(("iron_ingot gold_ingot copper_ingot diamond coal charcoal
 export const ItemTypes = { get: (id) => (!NOT_ITEMS.test(id) && ITEMS.has(id.replace("minecraft:", "")) ? { id } : undefined) };
 export const BlockTypes = { get: (id) => ({ id }) };
 
-const DURABLE = /_(pickaxe|axe|shovel|hoe|sword|helmet|chestplate|leggings|boots)$|:(shears|fishing_rod|bow|shield)$/;
+const DURABLE = /_(pickaxe|axe|shovel|hoe|sword|helmet|chestplate|leggings|boots)$|:(shears|fishing_rod|bow|crossbow|trident|shield|botella_rota)$/;
 export class ItemStack {
   get localizationKey() { return "item." + this.typeId.replace("minecraft:", "") + ".name"; }
   get maxAmount() { return DURABLE.test(this.typeId) || /mate|bucket$|mochila|bed$/.test(this.typeId) ? 1 : /egg$|roco_cola/.test(this.typeId) ? 16 : 64; }
@@ -52,7 +53,7 @@ export class ItemStack {
     if (id === "minecraft:food" && foods.some((f) => this.typeId.endsWith(f))) return { nutrition: 4 };
     if (id === "minecraft:durability" && DURABLE.test(this.typeId)) {
       const stack = this;
-      return { maxDurability: 250, get damage() { return stack.wear ?? 0; }, set damage(v) { stack.wear = v; } };
+      return { maxDurability: this.typeId === "rocco:botella_rota" ? 40 : 250, get damage() { return stack.wear ?? 0; }, set damage(v) { stack.wear = v; } };
     }
     if (id === "minecraft:enchantable" && DURABLE.test(this.typeId)) {
       this.magic ??= [];
@@ -115,7 +116,7 @@ export class Entity {
     if (typeId === "rocco:rocco") {
       Object.assign(this.props, { "rocco:anim": 0, "rocco:seq": 0, "rocco:face": 0, "rocco:talk": false, "rocco:eating": false, "rocco:plant": true, "rocco:safe": true,
         "rocco:pack": 0, "rocco:garden": false, "rocco:gone": false, "rocco:tilt": 0, "rocco:mount": 0, "rocco:mate": false, "rocco:bits": 0, "rocco:armor_head": 0, "rocco:armor_chest": 0,
-        "rocco:armor_legs": 0, "rocco:armor_feet": 0, "rocco:weapon": 0, "rocco:weapon_mat": 0, "rocco:shield": false });
+        "rocco:armor_legs": 0, "rocco:armor_feet": 0, "rocco:weapon": 0, "rocco:weapon_mat": 0, "rocco:shield": false, "rocco:blocking": false });
       this.components["minecraft:inventory"] = { container: new Container(216) };
       this.components["minecraft:health"] = health(20);
       this.components["minecraft:tameable"] = { tame: (p) => { this.owner = p; return true; } };
@@ -126,7 +127,7 @@ export class Entity {
       this.components["minecraft:health"] = health(10);
     }
     if (/zombie/.test(typeId)) this.components["minecraft:health"] = health(20);
-    if (typeId === "minecraft:arrow") this.components["minecraft:projectile"] = { shoot: (v) => { if (!Number.isFinite(v.x + v.y + v.z)) throw new Error("tiro roto"); log.events.push("flecha"); } };
+    if (typeId === "minecraft:arrow" || typeId === "rocco:botella_lanzada") this.components["minecraft:projectile"] = { shoot: (v) => { if (!Number.isFinite(v.x + v.y + v.z)) throw new Error("tiro roto"); log.events.push(typeId === "minecraft:arrow" ? "flecha" : "botella"); } };
     if (typeId === "rocco:truco_silla") {
       this.props["rocco:for_rocco"] = false;
       const riders = [];
@@ -192,12 +193,14 @@ export class Entity {
   remove() { this.isValid = false; this.dimension.entities = this.dimension.entities.filter((e) => e !== this); world.afterEvents.entityRemove.fire({ removedEntityId: this.id, typeId: this.typeId }); }
   applyDamage(n) {
     const h = this.components["minecraft:health"];
+    (log.damage ??= []).push(this.typeId + " " + n);
     if (h) h.currentValue -= n;
     if (h && h.currentValue <= 0 && (FARM[this.typeId] || /zombie/.test(this.typeId))) this.remove();
     return true;
   }
   addEffect() {}
   removeEffect() {}
+  getHeadLocation() { return { x: this.location.x, y: this.location.y + 1, z: this.location.z }; }
 }
 
 function health(max) {
@@ -228,7 +231,7 @@ export class Player extends Entity {
   getGameMode() { return "Survival"; }
   getSpawnPoint() { return this.spawnPoint; }
   getHeadLocation() { return { x: this.location.x, y: this.location.y + 1.6, z: this.location.z }; }
-  getBlockFromViewDirection() { return this.looking ? { block: this.dimension.getBlock(this.looking), face: "Up" } : undefined; }
+  getBlockFromViewDirection() { return this.looking ? { block: this.dimension.getBlock(this.looking), face: "Up", faceLocation: { x: 0.5, y: 1, z: 0.5 } } : undefined; }
   sendMessage(m) { const t = typeof m === "string" ? m : JSON.stringify(m); this.inbox.push(t); log.messages.push(this.name + " <- " + t); }
 }
 
@@ -285,6 +288,7 @@ class Dimension {
     }
     return { getBlockLocationIterator: () => out[Symbol.iterator]() };
   }
+  getBlockFromRay() { return undefined; }
   getTopmostBlock({ x, z }) { return this.getBlock({ x, y: -1, z }); }
   getLightLevel() { return 15; }
   isChunkLoaded() { return true; }
@@ -358,7 +362,7 @@ export const world = {
   afterEvents: {
     playerSpawn: signal(), playerInteractWithEntity: signal(), entityHitEntity: signal(), entityHurt: signal(),
     dataDrivenEntityTrigger: signal(), entityRemove: signal(), entityHealthChanged: signal(), itemCompleteUse: signal(), playerLeave: signal(),
-    entityDie: signal(), playerDimensionChange: signal(), playerPlaceBlock: signal(),
+    entityDie: signal(), playerDimensionChange: signal(), playerPlaceBlock: signal(), itemUse: signal(), projectileHitBlock: signal(), projectileHitEntity: signal(),
   },
   beforeEvents: { playerLeave: signal(), chatSend: signal(), playerInteractWithEntity: signal() },
 };

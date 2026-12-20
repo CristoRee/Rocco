@@ -119,6 +119,16 @@ def write_all(assets, rp, read_json, write_json):
                 ],
             }],
         })
+        if item == "roco_cola_empty":
+            # La misma, suelta, para la que va por el aire (client_gen.bottle_client).
+            write_json(os.path.join(rp, "models", "entity", "botella_lanzada.geo.json"), {
+                "format_version": "1.16.0",
+                "minecraft:geometry": [{
+                    "description": {"identifier": "geometry.rocco.botella_lanzada", "texture_width": tw, "texture_height": th,
+                                    "visible_bounds_width": 2, "visible_bounds_height": 2, "visible_bounds_offset": [0, 0, 0]},
+                    "bones": [{"name": "hand", "pivot": [0, 0, 0]}, {"name": "display", "parent": "hand", "pivot": [0, 0, 0], "cubes": cubes}],
+                }],
+            })
         shutil.copyfile(os.path.join(assets, "textures", "item", texture + ".png"),
                         os.path.join(tex_dir, texture + ".png"))
         display = base.get("display", model.get("display", {}))

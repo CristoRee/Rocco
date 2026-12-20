@@ -17,7 +17,8 @@ import { spotNear } from "./walk.js";
 import { forgetTrip, tickTravel, tripAnim } from "./travel.js";
 import { busy, poseAnim, drinkMate, drinkCola, wave, sleep, standUp, clearTask } from "./activities.js";
 import { tickCooking } from "./cooking.js";
-import { showGear, onFightEnded, applyTargets, targetsOf } from "./combat.js";
+import { showGear, applyTargets, targetsOf } from "./combat.js";
+import { fighting, stanceAnim, tickFight } from "./fight.js";
 import { giveToPlayer, roccoHolds, roccoHoldsFor } from "./items.js";
 import { tickTruco } from "./truco/session.js";
 import { restoreGrave, tickGrave } from "./grave.js";
@@ -109,7 +110,7 @@ function idleChoice(rocco) {
   const t = now();
   if (t - r.lastIdle < MINUTE * 2) return;
   r.lastIdle = t + randInt(0, MINUTE);
-  if (busy(rocco) || animBusy(rocco)) return;
+  if (busy(rocco) || animBusy(rocco) || fighting(rocco)) return;
   // Como en Java: el mate es lo de siempre; el 3 % de las veces, una Roco Cola (con 10 minutos
   // como minimo entre una y otra).
   if (chance(0.03) && t - r.lastCola > MINUTE * 10) {
@@ -245,7 +246,7 @@ function tickOne(rocco, t) {
   keepUp(rocco, t);
   if (r.task && r.taskUntil <= t) clearTask(rocco);
   tickRegen(rocco, t);
-  if (r.inFight && t - (r.lastHitAt ?? 0) > 120) onFightEnded(rocco);
+  tickFight(rocco, t);
 
   if (t % 20 === 0) {
     tickMood(rocco, t);
@@ -257,13 +258,13 @@ function tickOne(rocco, t) {
   }
   // Sin otra cosa que mostrar: sentado, dormido, pensando o caminar/quieto (lo elige el cliente).
   // Las tareas (cebar mate, bailar...) y las escenas manejan sus propias animaciones.
-  if (!animBusy(rocco) && !r.scene && !r.task && !r.lid) hold(rocco, poseAnim(rocco) ?? tripAnim(rocco) ?? null);
+  if (!animBusy(rocco) && !r.scene && !r.task && !r.lid) hold(rocco, poseAnim(rocco) ?? tripAnim(rocco) ?? stanceAnim(rocco));
 }
 
 // ---------------------------------------------------------------- curarse
 
 const REGEN_EVERY = 30; // medio corazon cada 1,5 segundos, como en Java
-const REGEN_DELAY = 100; // despues de un golpe espera 5 segundos: no se cura en plena pelea
+const REGEN_DELAY = 100; // despues de un golpe espera 5 segundos
 
 /** Se cura solo: a la luz rapido (hace fotosintesis), a oscuras la mitad. */
 function tickRegen(rocco, t) {
@@ -272,7 +273,7 @@ function tickRegen(rocco, t) {
   r.nextHeal = t + REGEN_EVERY;
   const health = rocco.getComponent("minecraft:health");
   if (!health || health.currentValue >= health.effectiveMax) return;
-  if (t - (r.lastHurtAt ?? -REGEN_DELAY) < REGEN_DELAY) return;
+  if (fighting(rocco) || t - (r.lastHurtAt ?? -REGEN_DELAY) < REGEN_DELAY) return;
   const light = safe("luz", () => rocco.dimension.getLightLevel(rocco.location)) ?? 15;
   if (light < 9) r.nextHeal = t + REGEN_EVERY * 2;
   safe("curarse", () => health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + 1)));

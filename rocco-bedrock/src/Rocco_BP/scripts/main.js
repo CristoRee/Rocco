@@ -8,7 +8,9 @@ import { safe, now, dist2, tamed } from "./util.js";
 import { tickAll, tickPresence, tickGifts, forgetPresence, onFirstJoin, onReturn, rememberLeaving, beginAwakening, spawnFor } from "./life.js";
 import { openMenu, equipBackpack } from "./menu.js";
 import { callFromAfar, hear, onScriptEvent, aiAvailable, aiStatus } from "./chat.js";
-import { onRoccoHit, onRoccoHurt } from "./combat.js";
+import { onRoccoHurt } from "./combat.js";
+import { noteOwnerFight, onBlocked, onRoccoHit, onTargetPicked } from "./fight.js";
+import { bottleLanded, useBottle } from "./bottle.js";
 import { followOwner, onDied, onOwnerDied, rise } from "./grave.js";
 import { lookForLost } from "./keepup.js";
 import { noticeEnderChest } from "./ender.js";
@@ -156,8 +158,8 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     else if (itemStack?.typeId === "minecraft:bone" && !tamed(rocco)) rememberTamer(rocco, player);
     return;
   }
-  // Con una etiqueta en la mano le pone el nombre el juego.
-  if (itemStack?.typeId === "minecraft:name_tag") return;
+  // Con una etiqueta con nombre, se lo pone el juego. Sin nombre no hace nada: es como tocarlo con cualquier cosa.
+  if (itemStack?.typeId === "minecraft:name_tag" && itemStack.nameTag) return;
   const again = now() - (lastTouch.get(rocco.id) ?? -100) < 4;
   lastTouch.set(rocco.id, now());
   if (opensChest(rocco, player, itemStack)) {
@@ -302,6 +304,11 @@ function feed(rocco, player, held) {
 
 world.afterEvents.entityHitEntity.subscribe((event) => {
   const attacker = event.damagingEntity;
+  if (attacker?.typeId === "minecraft:player" && event.hitEntity?.isValid) {
+    const mine = safe("tu pelea", () => roccoOf(attacker));
+    if (mine) noteOwnerFight(mine, event.hitEntity, false);
+    return;
+  }
   // Caminando a un trabajo "persigue" un marcador invisible (walk.js): eso no es una pelea.
   if (!isRocco(attacker) || event.hitEntity?.typeId.startsWith("rocco:meta_")) return;
   const r = rt(attacker);
@@ -311,6 +318,11 @@ world.afterEvents.entityHitEntity.subscribe((event) => {
 
 world.afterEvents.entityHurt.subscribe((event) => {
   const hurt = event.hurtEntity;
+  if (hurt?.typeId === "minecraft:player" && event.damageSource?.damagingEntity?.isValid) {
+    const mine = safe("tu pelea", () => roccoOf(hurt));
+    if (mine) noteOwnerFight(mine, event.damageSource.damagingEntity, true);
+    return;
+  }
   if (!isRocco(hurt)) return;
   rt(hurt).lastHitAt = now();
   // El golpe mortal lo frena el damage_sensor (evento rocco:died). Esto es el respaldo: medio corazon.
@@ -353,7 +365,9 @@ world.afterEvents.dataDrivenEntityTrigger.subscribe((event) => {
   if (!isRocco(rocco)) return;
   if (event.eventId === "rocco:interacted") onTouchedEvent(rocco);
   else if (event.eventId === "rocco:died") system.run(() => safe("tumba", () => onDied(rocco)));
-}, { entityTypes: ["rocco:rocco"], eventTypes: ["rocco:died", "rocco:interacted"] });
+  else if (event.eventId === "rocco:target_on") system.run(() => rocco.isValid && safe("pelea", () => onTargetPicked(rocco)));
+  else if (event.eventId === "rocco:blocked") system.run(() => rocco.isValid && safe("escudo", () => onBlocked(rocco)));
+}, { entityTypes: ["rocco:rocco"], eventTypes: ["rocco:died", "rocco:interacted", "rocco:target_on", "rocco:blocked"] });
 
 world.afterEvents.entityRemove.subscribe((event) => {
   if (event.typeId === "rocco:rocco") forget(event.removedEntityId);
@@ -389,6 +403,17 @@ world.afterEvents.itemCompleteUse.subscribe((event) => {
       drankCola(player);
     });
   }
+});
+
+// La Roco Cola vacia: se tira, o agachado contra un bloque queda la botella rota.
+world.afterEvents.itemUse.subscribe((event) => {
+  if (event.itemStack?.typeId === "rocco:roco_cola_empty") safe("botella", () => useBottle(event.source));
+});
+world.afterEvents.projectileHitBlock.subscribe((event) => {
+  if (event.projectile?.isValid && event.projectile.typeId === "rocco:botella_lanzada") safe("botella", () => bottleLanded(event));
+});
+world.afterEvents.projectileHitEntity.subscribe((event) => {
+  if (event.projectile?.isValid && event.projectile.typeId === "rocco:botella_lanzada") safe("botella", () => bottleLanded(event));
 });
 
 // ---------------------------------------------------------------- la IA (paquete aparte)
