@@ -326,7 +326,7 @@ public final class OfflineRocco
     private static final Pattern COMMAND_START = Pattern.compile("^(no me sigas|deja de|para|basta|stop|cancela\\w*"
             + "|prende\\w*|apaga\\w*|termina\\w*|jugamos|juguemos|juga\\w*|truco|asado|asa|asame|tortas? fritas?"
             + "|segui\\w*|sigueme|veni\\w*|ven|vente|espera\\w*|quedate|quieto|senta\\w*|sientate|dormi\\w*|duerme\\w*|a mimir"
-            + "|levanta\\w*|desperta\\w*|despierta\\w*|planta\\w*|sembra\\w*|siembra\\w*|cosecha\\w*|abri\\w*|cerra\\w*"
+            + "|levanta\\w*|parate|ponete de pie|desperta\\w*|despierta\\w*|planta\\w*|sembra\\w*|siembra\\w*|cosecha\\w*|abri\\w*|cerra\\w*"
             + "|come\\w*|trag\\w*|craftea\\w*|fabrica\\w*|hace\\w*|haz\\w*|arma\\w*|construi\\w*|construye\\w*|cocina\\w*"
             + "|asa\\w*|hornea\\w*|funde|fundi\\w*|derreti\\w*|guarda\\w*|deja\\w*|saca\\w*|agarra\\w*|rompe\\w*|quita\\w*"
             + "|pone\\w*|pon|coloca\\w*|trae\\w*|alcanza\\w*|dame\\w*|pasame\\w*|tira\\w*|suelta\\w*|larga\\w*|junta\\w*"
@@ -1547,9 +1547,9 @@ public final class OfflineRocco
             Map.entry("chop_cant_reach", new String[]{
                     "No llego a ese arbol."}),
             Map.entry("chop_done", new String[]{
-                    "Tale el arbol ({count} troncos) y plante otro. La Madre Naturaleza esta orgullosa."}),
+                    "Tale el arbol ({count} de madera) y plante otro. La Madre Naturaleza esta orgullosa."}),
             Map.entry("chop_done_no_plant", new String[]{
-                    "Tale el arbol ({count} troncos). Ahi no prende otro arbolito: plantalo vos en tierra, porfa."}),
+                    "Tale el arbol ({count} de madera). Ahi no prende otro arbolito: plantalo vos en tierra, porfa."}),
 
             Map.entry("gather_ack", new String[]{
                     "Voy a conseguirlo."}),

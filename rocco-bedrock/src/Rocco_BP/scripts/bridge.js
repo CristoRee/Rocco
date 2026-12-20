@@ -1,7 +1,7 @@
 // El puente con la app de voz e IA (rocco-bedrock/app). Un complemento no puede salir del juego: la app se
-// conecta con /connect, pregunta unas 3 veces por segundo con el comando rocco:puente (mas seguido el juego echa al
-// jugador), y en el resultado va lo que Rocco le manda. En cada vuelta viaja un pedazo de cada lado; "|" separa los
-// mensajes.
+// conecta con /connect, pregunta varias veces por segundo con el comando rocco:puente, y en el resultado va lo que
+// Rocco le manda. En cada vuelta viaja un pedazo de cada lado; "|" separa los mensajes. Los de la app van cortos: con
+// un comando de casi 500 letras el juego echa al jugador.
 import { system } from "@minecraft/server";
 import { now, safe } from "./util.js";
 

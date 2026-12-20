@@ -161,7 +161,7 @@ namespace Rocco
 
         private static float[] Gain()
         {
-            // El juego avisa donde esta unas 3 veces por segundo: en el medio se va llegando de a poco.
+            // El juego avisa donde esta varias veces por segundo: en el medio se va llegando de a poco.
             nearVolume += (placeVolume - nearVolume) * 0.14f;
             nearSide += (placeSide - nearSide) * 0.14f;
             float master = (float)Math.Max(0, Math.Min(2, Settings.Number("voz.volumen") / 100));
@@ -222,7 +222,10 @@ namespace Rocco
             Fetch(line, string.Join("|", model, voice, speed, text), url, headers, body, (status, detail) =>
             {
                 if (status == 402) { line.Fatal = true; return NoCredit; }
-                if (status == 401 || status == 403) { line.Fatal = true; return Tr.T("Fish Audio rechazó la clave. Revisala en la app."); }
+                // Si la direccion no es la de Fish Audio, que se sepa quien contesto.
+                string who = new Uri(url).Host == "api.fish.audio" ? "" : " (" + new Uri(url).Authority + ")";
+                if (status == 401) { line.Fatal = true; return Tr.T("Fish Audio rechazó la clave. Revisala en la app.") + who; }
+                if (status == 403) { line.Fatal = true; return Tr.T("Fish Audio no te deja usar esa voz con esa clave: {0}", detail) + who; }
                 if (status == 429) return Tr.T("Llegaste al límite de uso de Fish Audio por ahora.");
                 return Tr.T("{0} respondió un error (HTTP {1}): {2}", "Fish Audio", status, detail);
             });

@@ -462,10 +462,25 @@ def run_simulation():
         write_json(os.path.join(folder, "package.json"), {"name": "@minecraft/" + module, "type": "module", "main": "index.js"})
         shutil.copyfile(os.path.join(test, fake), os.path.join(folder, "index.js"))
     write_json(os.path.join(work, "package.json"), {"type": "module"})
-    for name in ("sim.mjs", "chores.mjs", "travel_sim.mjs", "brain_sim.mjs"):
+    # El paquete de la IA para servidores, con una red de mentira (la arma brain_sim.mjs).
+    for module, code in (("server-net", """export class HttpRequest { constructor(u) { this.uri = u; } }
+export class HttpHeader { constructor(k, v) { this.key = k; this.value = v; } }
+export const HttpRequestMethod = { Get: "GET", Post: "POST" };
+export const http = { request: (r) => globalThis.fakeHttp(r) };
+"""), ("server-admin", """export const secrets = { get: () => "Bearer clave-inventada" };
+export const variables = { get: (k) => ({ proveedor: "groq", modelo: "auto" })[k] };
+""")):
+        folder = os.path.join(work, "node_modules", "@minecraft", module)
+        os.makedirs(folder, exist_ok=True)
+        write_json(os.path.join(folder, "package.json"), {"name": "@minecraft/" + module, "type": "module", "main": "index.js"})
+        with open(os.path.join(folder, "index.js"), "w", encoding="utf-8") as f:
+            f.write(code)
+    shutil.copyfile(os.path.join(OUT, "Rocco_IA_BP", "scripts", "ia.js"), os.path.join(work, "ia.js"))
+    for name in ("sim.mjs", "chores.mjs", "travel_sim.mjs", "brain_sim.mjs", "seed.mjs"):
         shutil.copyfile(os.path.join(test, name), os.path.join(work, name))
-    result = subprocess.run(["node", "sim.mjs"], cwd=work)
-    shutil.rmtree(work, ignore_errors=True)
+    result = subprocess.run(["node", "--import", "./seed.mjs", "sim.mjs"], cwd=work)
+    if not os.environ.get("DEJAR_SIM"):
+        shutil.rmtree(work, ignore_errors=True)
     if result.returncode != 0:
         raise SystemExit("la simulacion fallo")
 
@@ -509,6 +524,9 @@ def main():
         run_simulation()
     path = package()
     print("listo:", path)
+    import app_build
+    if os.path.exists(app_build.CSC):
+        app_build.package()
     if "--install" in sys.argv:
         install()
 

@@ -50,7 +50,7 @@
   "rocco.menu.help": "Help",
   "rocco.menu.status.ai_on": "AI connected",
   "rocco.menu.status.ai_off": "His own lines",
-  "rocco.help.body": "Rocco follows you, defends you and heals on his own. He's a chest: tap him and his head opens. Sneak and tap him to open this menu.\n\nHolding something: food to feed him, a backpack to put on him, a name tag to rename him. Armor and weapons go in Gear; there you also choose what he eats or drinks on his own when hurt.\n\nHe works if you ask: storing and sorting chests, fetching or gathering things, chopping, harvesting, planting, tilling, crafting, using the furnace, lighting up, fishing, enchanting what you hold, shearing, breeding animals, looking after the house and taking you to a saved place.\n\nHe also pours mate (take it and hand it back with a tap), makes a barbecue (raw meat and coal) and tortas fritas (wheat), and plays truco.\n\nAsk him with Talk, or with /r traeme 10 troncos (he understands Spanish). Without AI he answers with his own lines, like in Java.\n\nIf he's defeated he gets buried: tap the mound to dig him out.",
+  "rocco.help.body": "Rocco follows you, defends you and heals on his own. He's a chest: tap him and his head opens. Sneak and tap him to open this menu.\n\nHolding something: food to feed him, a backpack to put on him, a name tag to rename him. Armor and weapons go in Gear; there you also choose what he eats or drinks on his own when hurt.\n\nHe works if you ask: storing and sorting chests, fetching or gathering things, chopping, harvesting, planting, tilling, crafting, using the furnace, lighting up, fishing, enchanting what you hold, shearing, breeding animals, looking after the house and taking you to a saved place.\n\nHe also pours mate (take it and hand it back with a tap), makes a barbecue (raw meat and coal) and tortas fritas (wheat), and plays truco.\n\nAsk him with Talk, or with /r traeme 10 troncos (he understands Spanish). Without AI he answers with his own lines, like in Java.\n\nWith the Rocco Voz e IA app (menu > Voice & AI) he chats with AI, talks out loud and hears you through the mic.\n\nIf he's defeated he gets buried: tap the mound to dig him out.",
   "rocco.help.body_ai": "Rocco follows you, defends you and heals on his own. He's a chest: tap him and his head opens. Sneak and tap him to open this menu.\n\nHolding something: food to feed him, a backpack to put on him, a name tag to rename him. Armor and weapons go in Gear; there you also choose what he eats or drinks on his own when hurt.\n\nHe works if you ask: storing and sorting chests, fetching or gathering things, chopping, harvesting, planting, tilling, crafting, using the furnace, lighting up, fishing, enchanting what you hold, shearing, breeding animals, looking after the house and taking you to a saved place.\n\nHe also pours mate (take it and hand it back with a tap), makes a barbecue (raw meat and coal) and tortas fritas (wheat), and plays truco.\n\nThe AI is connected: talk to him with Talk, /rocco:decir or straight in the chat.\n\nIf he's defeated he gets buried: tap the mound to dig him out.",
   "rocco.truco.variant": "Variant",
   "rocco.truco.points": "Points",
@@ -158,7 +158,7 @@
   "rocco.tip.26": "Let Rocco talk out loud, listen to your mic and chat with AI.",
   "rocco.app.title": "Rocco's voice and AI",
   "rocco.app.off": "§e[Rocco]§r Voice and AI are off. Open the \"Rocco Voz e IA\" app on your PC and type this in chat:",
-  "rocco.app.how": "A Bedrock add-on can't reach the internet or use your mic. So Rocco has a Windows app that lends him a voice, a brain and ears.\n\n1. Open §fRocco Voz e IA§r on your PC (it comes with the add-on).\n2. Put your keys there: Gemini or Groq for the brain, Fish Audio for the voice and Deepgram for the mic. They stay encrypted on your PC.\n3. Type this in chat and accept:",
+  "rocco.app.how": "A Bedrock add-on can't reach the internet or use your mic. So Rocco has a Windows app that lends him a voice, a brain and ears.\n\n1. Open §fRocco Voz e IA§r on your PC (download it from Rocco's page).\n2. Put your keys there: Gemini or Groq for the brain, Fish Audio for the voice and Deepgram for the mic. They stay encrypted on your PC.\n3. Type this in chat and accept:",
   "rocco.app.connected": "§a[Rocco] Voice and AI connected.§r You can talk to me in the chat now, no commands.",
   "rocco.app.brain": "Brain",
   "rocco.app.voice": "Voice",
@@ -174,6 +174,7 @@
   "rocco.app.test": "Test the voice",
   "rocco.app.volume": "Volume: %s %%",
   "rocco.app.talk_key": "To talk to him: hold the %s key.",
+  "rocco.app.talk_free": "Hands-free: the %s key turns the microphone on and off.",
   "rocco.mic.listening": "§a● Listening...",
   "rocco.mic.thinking": "§7...",
   "rocco.mic.nothing": "§7Didn't catch that. Hold the key while you talk.",
@@ -183,5 +184,6 @@
   "rocco.problem.ia": "The AI didn't answer:",
   "rocco.problem.voz": "I lost my voice:",
   "rocco.problem.mic": "I couldn't hear you:",
-  "rocco.problem.where": "§7(Status in /rocco:ia)"
+  "rocco.problem.where": "§7(Status in /rocco:ia)",
+  "rocco.talk.how": "§a[Rocco]§r To talk to me: §f/r cebame un mate§r, or Talk in my menu. Normal chat doesn't reach me unless you connect my voice and AI app (menu > Voice & AI): with it I also talk out loud and hear your mic."
 }

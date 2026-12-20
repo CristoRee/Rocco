@@ -13,7 +13,7 @@ import { trackPlayer } from "./context.js";
 import { onRoccoHurt } from "./combat.js";
 import { noteOwnerFight, onBlocked, onRoccoHit, onTargetPicked } from "./fight.js";
 import { bottleLanded, useBottle } from "./bottle.js";
-import { followOwner, onDied, onOwnerDied, rise } from "./grave.js";
+import { hitBy, followOwner, onDied, onOwnerDied, rise } from "./grave.js";
 import { lookForLost } from "./keepup.js";
 import { noticeEnderChest } from "./ender.js";
 import { findRocco, lastSeen } from "./finder.js";
@@ -131,6 +131,15 @@ system.beforeEvents.startup.subscribe((event) => {
   );
 });
 
+/** Una sola vez por mundo: el chat comun no le llega (Bedrock no lo deja leer) y nadie lo avisaba. */
+function tellHowToTalk(player) {
+  const key = "rocco:told_talk:" + player.id;
+  const rocco = roccoOf(player);
+  if (!rocco || state(rocco) === "plant" || world.getDynamicProperty(key)) return;
+  world.setDynamicProperty(key, true);
+  player.sendMessage({ translate: "rocco.talk.how" });
+}
+
 /** Quien conecto la app: el que escribio /connect. */
 function bridgePlayer(origin) {
   for (const e of [origin.sourceEntity, origin.initiator]) if (e instanceof Player) return e;
@@ -155,6 +164,7 @@ world.afterEvents.playerSpawn.subscribe((event) => {
     // Si se fue a mitad de un truco, que no le quede escondida la vida de la montura.
     horseHealth(player, true);
     safe("brotar", () => onFirstJoin(player));
+    safe("como hablarle", () => tellHowToTalk(player));
     // Entraste lejos de el: si te seguia, viene; si cuida la casa, se despierta su zona para que siga.
     safe("alcanzarte", () => {
       if (!roccoOf(player) && lastSeen(player)?.h) findRocco(player, () => {});
@@ -338,6 +348,7 @@ function feed(rocco, player, held) {
 
 world.afterEvents.entityHitEntity.subscribe((event) => {
   const attacker = event.damagingEntity;
+  if (isRocco(event.hitEntity)) safe("le pegan", () => hitBy(event.hitEntity, attacker));
   if (attacker?.typeId === "minecraft:player" && event.hitEntity?.isValid) {
     const mine = safe("tu pelea", () => roccoOf(attacker));
     if (mine) noteOwnerFight(mine, event.hitEntity, false);

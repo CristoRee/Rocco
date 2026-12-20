@@ -8,7 +8,7 @@
 import { ANIMS } from "./gen/anims.js";
 import { hold, json, magicPuff, play, rt, say, setFace, setJson, sound, state, data, owner, cutAnim } from "./rocco.js";
 import { hasLines, line } from "./offline.js";
-import { clearTask } from "./activities.js";
+import { clearTask, stopAll } from "./activities.js";
 import { stopShare } from "./share.js";
 import { restoreGoals, spotNear } from "./walk.js";
 import { moveTo } from "./cross.js";
@@ -303,7 +303,9 @@ function start(rocco, o, t) {
     }
     if (enterBoat(rocco, o, ridden)) return;
   }
-  if (state(rocco) === "active" && r.wet && !r.task && r.pose === "stand" && !hasTarget(rocco)) {
+  if (state(rocco) === "active" && r.wet && !hasTarget(rocco)) {
+    // Cayo al agua tomando mate, bailando o sentado: deja eso y flota, como en Java.
+    if (r.task || r.pose !== "stand") stopAll(rocco);
     go(rocco, "float_start");
     if (o?.isInWater) react(rocco, "react_float");
   }

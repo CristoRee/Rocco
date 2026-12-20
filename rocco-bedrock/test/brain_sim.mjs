@@ -148,5 +148,22 @@ export default async function brain({ p, rocco, overworld, run, inv, check, log,
   got.length = 0;
   const { aiReady } = await import("./brain.js");
   check("sin la app, sin IA", !aiReady(p));
+
+  // ---------- el paquete Rocco IA (servidores): el mismo cerebro, por otra puerta
+  const requests = [];
+  globalThis.fakeHttp = async (r) => {
+    requests.push(r);
+    if (r.uri.endsWith("/models")) return { status: 200, body: JSON.stringify({ data: [{ id: "whisper-1" }, { id: "llama-3.3-70b-versatile" }] }) };
+    return { status: 200, body: JSON.stringify({ choices: [{ message: { content: "@happy [warm] Desde el server tambien charlo." } }] }) };
+  };
+  await import("./ia.js");
+  await run(3);
+  check("el paquete del servidor avisa que esta", aiReady(p));
+  world.beforeEvents.chatSend.fire({ sender: p, message: "rocco, que se siente vivir en un server?" });
+  for (let i = 0; i < 20; i++) await run(1);
+  const sent = JSON.parse(requests.at(-1).body);
+  check("le llega el pedido entero", sent.messages[0].content.length > 20000 && !sent.messages[0].content.includes("{{") && sent.messages.at(-1).content.includes("vivir en un server"));
+  check("y Rocco contesta", lastRocco().includes("Desde el server tambien charlo.") && !lastRocco().includes("[warm]"));
+  await run(20 * 95);
   inv(p).setItem(0, new ItemStack("minecraft:stick", 1));
 }

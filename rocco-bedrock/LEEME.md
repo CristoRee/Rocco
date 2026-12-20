@@ -35,21 +35,40 @@ La primera vez que entrás al mundo, Rocco brota dormido como plantita al lado t
 
 ## Comandos
 
-- `/rocco:decir "mensaje"`: le hablás.
+- `/r cebame un mate` (o `/rocco:decir ...`): le hablás. Sin comillas, hasta 8 palabras; entre comillas, lo que quieras.
 - `/rocco:menu`: abre su menú.
-- `/rocco:ia`: muestra si la IA está conectada y su último error.
+- `/rocco:ia`: muestra si el cerebro, la voz y el micrófono están conectados, y su último error.
 - `/rocco:brotar`: hace brotar un Rocco al lado tuyo si no tenés. Es solo para operadores.
 
 ## Lo que en Bedrock no se puede (y por qué)
 
 Bedrock solo deja que los complementos hagan lo que su API permite. Comparado con Java:
 
-- **Voz, micrófono y música por link:** Bedrock no puede reproducir audio que llega por internet ni grabar el micrófono. Rocco habla por escrito, con sus sonidos y gestos.
-- **IA:** un complemento solo puede conectarse a internet en un **servidor dedicado (BDS)**, con las APIs beta. Para eso está el paquete opcional **Rocco IA**, explicado abajo. En un mundo normal contesta con sus frases propias, igual que Java sin clave.
-- **Hablarle en el chat:** Bedrock no deja leer el chat sin las APIs beta. Con el paquete Rocco IA en un servidor sí se le habla por chat. Si no, desde el menú o con `/rocco:decir`.
+- **Voz, micrófono e IA:** un complemento no puede salir a internet, reproducir audio de afuera ni grabar el micrófono. Por eso existe la app **Rocco Voz e IA** para Windows, explicada abajo. En celular y consola Rocco habla por escrito, con sus sonidos, gestos y frases propias, igual que Java sin clave.
+- **Música por link:** no está en Bedrock.
+- **Hablarle en el chat común:** Bedrock no deja que un complemento lo lea. Con la app conectada (o con el paquete Rocco IA en un servidor) sí se le habla por el chat. Si no, desde el menú o con `/r`.
 - **Craftear:** Bedrock no le muestra las recetas del juego a un complemento. Rocco sabe las de uso diario, no todas.
 - **Truco de a muchos:** en Bedrock es mano a mano contra Rocco.
 - **Páginas de la mochila:** la pantalla de cofre de Bedrock muestra 27 lugares, así que con mochila se cambia de página desde su menú.
+
+## Rocco Voz e IA (la app para Windows)
+
+Le presta a Rocco el cerebro, la voz y los oídos, con las mismas claves y la misma personalidad que en Java:
+
+- **Cerebro:** Gemini, Groq, OpenRouter, Ollama o cualquier servicio compatible con OpenAI. Con más de una clave, si una tarda o se queda sin cupo usa la otra.
+- **Voz:** Fish Audio (con emociones) o un servicio propio. Se oye más fuerte cuanto más cerca está y del lado en que está, y mueve la boca mientras habla.
+- **Micrófono:** Deepgram, o un Whisper compatible con OpenAI. Manteniendo la tecla V, o en modo manos libres.
+
+Cómo se usa:
+
+1. Abrí `Rocco Voz e IA.exe`. No se instala nada. Si Windows avisa que no la conoce: **Más información > Ejecutar de todas formas** (no está firmada; el código está en `rocco-bedrock/app`).
+2. Poné tus claves en Cerebro, Voz y Micrófono. Con una de Cerebro ya charla.
+3. Una sola vez, con el juego cerrado, apretá **Preparar Minecraft**.
+4. En tu mundo, escribí en el chat `/connect localhost:19141` y elegí **Confío en este servidor**. Es cada vez que entrás a un mundo: Minecraft no deja que sea automático.
+
+Desde ahí le hablás por el chat, sin comandos, o por el micrófono. En el menú de Rocco, **Voz e IA** muestra cómo anda todo, prende y apaga la voz y el micrófono, cambia el volumen y abre la app.
+
+Las claves quedan cifradas en tu PC con tu usuario de Windows y solo viajan a cada servicio. Nunca pasan por el juego. La app solo escucha conexiones de la misma PC.
 
 ## Rocco IA (opcional, solo servidores dedicados)
 
@@ -78,6 +97,7 @@ Los recursos salen del mod de Java (`rocco-neoforge-1.21.1`): modelo, animacione
 python rocco-bedrock/tools/build.py            # arma build/ y los .mcaddon/.mcpack
 python rocco-bedrock/tools/build.py --test     # además corre la simulación (test/sim.mjs)
 python rocco-bedrock/tools/build.py --install  # además lo copia a las carpetas de desarrollo de Bedrock
+python rocco-bedrock/tools/app_build.py        # arma la app de voz e IA (con el compilador que trae Windows)
 node rocco-bedrock/test/truco_sim.mjs          # 240 partidas de truco para probar el motor
 python rocco-bedrock/test/bds/probar.py --bds <carpeta del servidor> [--ia] [--mock]
 ```

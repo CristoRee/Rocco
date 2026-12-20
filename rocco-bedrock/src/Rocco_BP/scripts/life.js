@@ -100,7 +100,9 @@ function tickAwakening(rocco) {
   if (!o || !greet(rocco, o)) say(rocco, line("awaken"), "smug");
   if (o) {
     system.runTimeout(() => {
-      if (o.isValid) o.sendMessage({ translate: "rocco.welcome.hint" });
+      if (!o.isValid) return;
+      o.sendMessage({ translate: "rocco.welcome.hint" });
+      world.setDynamicProperty("rocco:told_talk:" + o.id, true);
     }, 60);
   }
 }

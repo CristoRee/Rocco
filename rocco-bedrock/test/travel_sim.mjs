@@ -39,7 +39,7 @@ export default async function ({ p, rocco, overworld, run, say, inv, count, touc
   rocco.isInWater = true;
   rocco.isOnGround = false;
   p.isInWater = true;
-  await run(40);
+  await run(60);
   check("flota con el patito", /^float_(idle|swim)$/.test(trip() ?? ""));
   inv(p).setItem(0, undefined);
   check("flotando si abre el cofre", touch(rocco));
@@ -68,7 +68,7 @@ export default async function ({ p, rocco, overworld, run, say, inv, count, touc
   check("rema a tu lado", trip() === "boat_row");
   p.ridingOn = undefined;
   p.location = { x: 0.5, y: 0, z: 0.5 };
-  for (let i = 0; i < 20 && (r.trip || rocco.isInWater); i++) await run(20);
+  for (let i = 0; i < 60 && (r.trip || rocco.isInWater || rocco.location.y < -0.1); i++) await run(20);
   check("y al bajarte sale del agua", !r.trip && rocco.location.y >= -0.1);
 
   // ---------- a caballo

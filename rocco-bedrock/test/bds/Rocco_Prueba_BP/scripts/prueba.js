@@ -216,7 +216,7 @@ async function run() {
   if (iaSeen) {
     check("la IA avisa que esta", true);
     iaAnswer = null;
-    system.sendScriptEvent("rocco:ia_pedido", JSON.stringify({ id: 99999, jugador: "Prueba", texto: "hola", modo: "chill", nombre: "Rocco", memoria: [] }));
+    system.sendScriptEvent("rocco:ia_pedido", JSON.stringify({ id: 99999, i: 0, n: 1, d: JSON.stringify({ sistema: "p", con: { right_now: "" }, charla: [], pregunta: "hola", blocks: { p: "Sos Rocco. {{right_now}}" } }) }));
     check("la IA contesta (sin clave: vacio, y Rocco usa sus frases)", await waitFor("", 200, () => iaAnswer !== null));
     console.warn("PRUEBA respuesta de la IA: " + iaAnswer);
     await wait(60);

@@ -115,7 +115,7 @@ export function appForm(rocco, player, back) {
   const buttons = [["open", "rocco.app.open", "textures/ui/icon_setting"], ["voice", app.detalle?.voz?.apagada ? "rocco.app.voice_on" : "rocco.app.voice_off", "textures/ui/rocco/parlante"],
     ["mic", app.detalle?.mic?.apagado ? "rocco.app.mic_on" : "rocco.app.mic_off", "textures/ui/rocco/microfono"], ["louder", "rocco.app.louder", "textures/ui/up_arrow"], ["softer", "rocco.app.softer", "textures/ui/down_arrow"],
     ["test", "rocco.app.test", "textures/ui/chat_send"], ["back", "rocco.gear.back", undefined]];
-  form.body({ rawtext: [...statusLines(app), { translate: "rocco.app.volume", with: [String(app.detalle?.voz?.volumen ?? 100)] }, { text: "\n" }, { translate: "rocco.app.talk_key", with: [String(app.tecla ?? "V")] }] });
+  form.body({ rawtext: [...statusLines(app), { translate: "rocco.app.volume", with: [String(app.detalle?.voz?.volumen ?? 100)] }, { text: "\n" }, { translate: app.libres ? "rocco.app.talk_free" : "rocco.app.talk_key", with: [String(app.tecla ?? "V")] }] });
   for (const [, key, icon] of buttons) form.button({ translate: key }, icon);
   form.show(player).then((res) => {
     if (res.canceled || res.selection === undefined || !rocco.isValid) return;
@@ -133,6 +133,8 @@ export function appForm(rocco, player, back) {
       const part = id === "mic" ? "mic" : "voz";
       app.detalle ??= {};
       app.detalle[part] = { ...app.detalle[part], ...(id === "voice" ? { apagada: change[1] === "no" } : id === "mic" ? { apagado: change[1] === "no" } : { volumen: Number(change[1]) }) };
+      if (id === "voice") app.voz = change[1] === "si";
+      else if (id === "mic") app.mic = change[1] === "si";
       appForm(rocco, player, back);
     }
   });

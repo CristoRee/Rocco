@@ -18,7 +18,7 @@ Funciona **sin ninguna cuenta ni clave**: trae cientos de frases propias, charla
 
 El mod tiene que estar instalado en el cliente y, si jugás en un servidor, también en el servidor.
 
-**¿Jugás Bedrock?** (Windows, celular, consolas) Hay un complemento de Rocco para Bedrock 1.26 en [`rocco-bedrock`](rocco-bedrock/LEEME.md), con el mismo modelo, caras, animaciones, sonidos y frases; ahí está qué trae y qué no se puede hacer en Bedrock.
+**¿Jugás Bedrock?** (Windows, celular, consolas) Hay un complemento de Rocco para Bedrock 1.26 en [`rocco-bedrock`](rocco-bedrock/LEEME.md), con el mismo modelo, caras, animaciones, sonidos y frases; en Windows también charla con IA, habla en voz alta y te escucha por micrófono, con una app chiquita aparte. Ahí está qué trae y qué no se puede hacer en Bedrock.
 
 ## Instalación
 

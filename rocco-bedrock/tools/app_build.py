@@ -46,6 +46,22 @@ def build():
     return exe
 
 
+def package():
+    """El .exe y un .zip con el y las instrucciones, para publicarlo al lado del .mcaddon."""
+    import zipfile
+    try:
+        exe = build()
+    except PermissionError:
+        print("la app esta abierta: no se rearmo")
+        return None
+    path = os.path.join(OUT, "Rocco-Voz-e-IA-1.0.0.zip")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.write(exe, NAME)
+        zf.write(os.path.join(APP, "LEEME.txt"), "LEEME.txt")
+    print("app:", path)
+    return path
+
+
 if __name__ == "__main__":
     if "--faltan" in sys.argv:
         print("\n".join(sorted(used_texts())))

@@ -75,7 +75,8 @@ function endFight(rocco, won) {
   r.fight = null;
   r.calmUntil = now() + CALM_DOWN;
   cover(rocco, false);
-  if (!won || f.quiet) return;
+  // Si le acaban de pegar es que le exploto encima (un creeper): no hay nada que festejar.
+  if (!won || f.quiet || now() - (r.lastHitAt ?? -99) < 6) return;
   sayOnce(rocco, gear(rocco).main === "rocco:botella_rota" ? "bottle_win" : "combat_win", 600, "smug");
 }
 
@@ -290,7 +291,8 @@ export function shatter(dimension, at, pitch) {
 export function* brawl(rocco, errand, target) {
   // Pegarle hace que le peguen: no tiene que soltar la pelea por eso.
   errand.fighting = true;
-  const f = startFight(rocco, target);
+  // Si se lo ordenaste ya contesto "voy": que no grite ademas lo suyo.
+  const f = startFight(rocco, target, { quiet: errand.kind === "attack" });
   const until = now() + 20 * 60;
   try {
     while (alive(target) && now() < until) {

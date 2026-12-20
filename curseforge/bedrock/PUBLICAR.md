@@ -10,8 +10,11 @@ Se arman con `python rocco-bedrock/tools/build.py --test` (arma, verifica los no
 |---|---|---|
 | `Rocco-1.0.0.mcaddon` | Rocco (los dos paquetes juntos) | **Sí**: es el archivo principal |
 | `Rocco-IA-servidor-1.0.0.mcpack` | El paquete opcional de IA para servidores dedicados | Opcional, como archivo adicional y aclarando que es solo para servidores |
+| `Rocco-Voz-e-IA-1.0.0.zip` | La app de Windows (la arma `python rocco-bedrock/tools/app_build.py`) | **En GitHub**, no en CurseForge: los textos enlazan a https://github.com/CristoRee/Rocco/releases |
 
 Antes de subir una versión nueva conviene correr también la prueba en el servidor oficial (`rocco-bedrock/test/bds/probar.py`, ver el LEEME de `rocco-bedrock`).
+
+La app va primero: hay que crear el release de GitHub (Releases > Draft a new release, etiqueta `bedrock-v1.0.0`) y adjuntar el zip **antes** de publicar el complemento, para que el enlace ya ande. No está firmada, así que Windows muestra un aviso la primera vez; el LEEME que va adentro lo explica.
 
 ## CurseForge (Minecraft Bedrock)
 

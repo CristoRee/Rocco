@@ -54,6 +54,58 @@ namespace Rocco
         public static bool KeyDown(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
     }
 
+    /// <summary>Manos libres: decide donde empieza y donde termina lo que dijiste, segun el ruido que hay en la pieza.</summary>
+    public sealed class VoiceGate
+    {
+        /// <summary>Menos que esto nunca es voz (un microfono bajito en una pieza callada da unos 50).</summary>
+        private const double Least = 180;
+        private readonly int longest, pause;
+        private readonly Queue<byte[]> before = new Queue<byte[]>();
+        private MemoryStream audio;
+        private double noise = 60, quietest;
+        private int loud, silent, count;
+
+        /// <summary>Lo mas largo que graba y cuanto silencio lo corta, en bloques.</summary>
+        public VoiceGate(int longest, int pause) { this.longest = longest; this.pause = pause; }
+
+        public bool Open { get { return audio != null; } }
+
+        public void Reset() { audio = null; before.Clear(); loud = 0; }
+
+        /// <summary>Un bloque mas del microfono. Devuelve lo grabado cuando terminaste de hablar.</summary>
+        public byte[] Push(byte[] frame, double level)
+        {
+            double limit = Math.Max(Least, noise * 3);
+            if (audio == null)
+            {
+                double learn = level > limit ? 0.002 : 0.03;
+                noise += (level - noise) * learn;
+                before.Enqueue(frame);
+                while (before.Count > 8) before.Dequeue();
+                loud = level > limit ? loud + 1 : 0;
+                if (loud < 3) return null;
+                audio = new MemoryStream();
+                foreach (byte[] old in before) audio.Write(old, 0, old.Length);
+                count = before.Count;
+                before.Clear();
+                silent = 0;
+                quietest = level;
+                return null;
+            }
+            audio.Write(frame, 0, frame.Length);
+            quietest = Math.Min(quietest, level);
+            silent = level > limit * 0.6 ? 0 : silent + 1;
+            if (silent < pause && ++count < longest) return null;
+            byte[] said = audio.ToArray();
+            // Llego al tope sin un solo silencio: era ruido (un ventilador), y desde ahora no cuenta como voz.
+            bool hum = silent < pause;
+            Reset();
+            if (!hum) return said;
+            noise = Math.Max(noise, quietest);
+            return null;
+        }
+    }
+
     public static class Ears
     {
         private const int MaxSeconds = 30;
@@ -136,7 +188,7 @@ namespace Rocco
                 }
             }
             // Un toque de la tecla o puro silencio: no se gasta un pedido.
-            if (audio.Length < Microphone.Rate * 2 * 45 / 100 || loudest < 60) { Raise(Nothing); return; }
+            if (audio.Length < Microphone.Rate * 2 * 45 / 100 || loudest < 80) { Raise(Nothing); return; }
             Transcribe(audio.ToArray());
         }
 
@@ -149,40 +201,18 @@ namespace Rocco
             {
                 using (var mic = new Microphone())
                 {
-                    var before = new Queue<byte[]>();
-                    MemoryStream audio = null;
-                    double noise = 300;
-                    int loud = 0, silent = 0;
+                    var gate = new VoiceGate(MaxSeconds * 1000 / Microphone.BlockMs, SilenceMs / Microphone.BlockMs);
                     while (Enabled() && Settings.Get("mic.modo") == "manoslibres" && Settings.On("mic.activo"))
                     {
                         if (Talking() && !Game.MenuOpen()) { WaitRelease(); return; }
                         byte[] frame = mic.Read();
                         if (frame == null) return;
+                        bool was = gate.Open;
                         // Lo que sale por los parlantes no es para el: mientras habla, no escucha.
-                        if (Voice.Speaking) { audio = null; before.Clear(); loud = 0; continue; }
-                        double level = Microphone.Level(frame), limit = Math.Max(500, noise * 3);
-                        if (audio == null)
-                        {
-                            noise = noise * 0.97 + level * 0.03;
-                            before.Enqueue(frame);
-                            while (before.Count > 8) before.Dequeue();
-                            loud = level > limit ? loud + 1 : 0;
-                            if (loud < 3) continue;
-                            audio = new MemoryStream();
-                            foreach (byte[] old in before) audio.Write(old, 0, old.Length);
-                            before.Clear();
-                            silent = 0;
-                            Raise(Listening, true);
-                            continue;
-                        }
-                        audio.Write(frame, 0, frame.Length);
-                        silent = level > limit * 0.6 ? 0 : silent + Microphone.BlockMs;
-                        if (silent < SilenceMs && audio.Length < MaxSeconds * Microphone.Rate * 2) continue;
-                        byte[] said = audio.ToArray();
-                        audio = null;
-                        loud = 0;
-                        Raise(Listening, false);
-                        Transcribe(said);
+                        if (Voice.Speaking) gate.Reset();
+                        byte[] said = Voice.Speaking ? null : gate.Push(frame, Microphone.Level(frame));
+                        if (was != gate.Open) Raise(Listening, gate.Open);
+                        if (said != null) Transcribe(said);
                     }
                 }
             }

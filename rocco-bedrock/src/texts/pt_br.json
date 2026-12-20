@@ -50,7 +50,7 @@
   "rocco.menu.help": "Ajuda",
   "rocco.menu.status.ai_on": "IA conectada",
   "rocco.menu.status.ai_off": "Frases próprias",
-  "rocco.help.body": "O Rocco te segue, te defende e se cura sozinho. Ele é um baú: toque nele e a cabeça se abre. Agache e toque nele para abrir este menu.\n\nSegurando algo: comida para alimentá-lo, uma mochila para colocar nele, uma etiqueta para mudar o nome. Armadura e armas vão em Equipamento; ali você também escolhe o que ele come ou bebe sozinho quando está ferido.\n\nEle trabalha se você pedir: guardar e organizar baús, trazer ou conseguir coisas, cortar árvores, colher, plantar, arar, fabricar, usar a fornalha, iluminar, pescar, encantar o que você segura, tosquiar, criar animais, cuidar da casa e te levar a um lugar salvo.\n\nTambém serve mate (pegue e devolva com um toque), faz churrasco (carne crua e carvão) e tortas fritas (trigo), e joga truco.\n\nPeça as coisas em Falar, ou com /r traeme 10 troncos (ele entende espanhol). Sem IA ele responde com as próprias frases, como no Java.\n\nSe ele for derrotado, fica enterradinho: toque no montinho para desenterrá-lo.",
+  "rocco.help.body": "O Rocco te segue, te defende e se cura sozinho. Ele é um baú: toque nele e a cabeça se abre. Agache e toque nele para abrir este menu.\n\nSegurando algo: comida para alimentá-lo, uma mochila para colocar nele, uma etiqueta para mudar o nome. Armadura e armas vão em Equipamento; ali você também escolhe o que ele come ou bebe sozinho quando está ferido.\n\nEle trabalha se você pedir: guardar e organizar baús, trazer ou conseguir coisas, cortar árvores, colher, plantar, arar, fabricar, usar a fornalha, iluminar, pescar, encantar o que você segura, tosquiar, criar animais, cuidar da casa e te levar a um lugar salvo.\n\nTambém serve mate (pegue e devolva com um toque), faz churrasco (carne crua e carvão) e tortas fritas (trigo), e joga truco.\n\nPeça as coisas em Falar, ou com /r traeme 10 troncos (ele entende espanhol). Sem IA ele responde com as próprias frases, como no Java.\n\nCom o app Rocco Voz e IA (menu > Voz e IA) ele conversa com IA, fala em voz alta e te ouve pelo microfone.\n\nSe ele for derrotado, fica enterradinho: toque no montinho para desenterrá-lo.",
   "rocco.help.body_ai": "O Rocco te segue, te defende e se cura sozinho. Ele é um baú: toque nele e a cabeça se abre. Agache e toque nele para abrir este menu.\n\nSegurando algo: comida para alimentá-lo, uma mochila para colocar nele, uma etiqueta para mudar o nome. Armadura e armas vão em Equipamento; ali você também escolhe o que ele come ou bebe sozinho quando está ferido.\n\nEle trabalha se você pedir: guardar e organizar baús, trazer ou conseguir coisas, cortar árvores, colher, plantar, arar, fabricar, usar a fornalha, iluminar, pescar, encantar o que você segura, tosquiar, criar animais, cuidar da casa e te levar a um lugar salvo.\n\nTambém serve mate (pegue e devolva com um toque), faz churrasco (carne crua e carvão) e tortas fritas (trigo), e joga truco.\n\nA IA está conectada: fale com ele em Falar, com /rocco:decir ou direto no chat.\n\nSe ele for derrotado, fica enterradinho: toque no montinho para desenterrá-lo.",
   "rocco.truco.variant": "Variante",
   "rocco.truco.points": "Pontos",
@@ -158,7 +158,7 @@
   "rocco.tip.26": "Para o Rocco falar em voz alta, te ouvir pelo microfone e conversar com IA.",
   "rocco.app.title": "Voz e IA do Rocco",
   "rocco.app.off": "§e[Rocco]§r A voz e a IA estão desligadas. Abra o app \"Rocco Voz e IA\" no PC e digite no chat:",
-  "rocco.app.how": "Um complemento do Bedrock não pode acessar a internet nem usar o microfone. Por isso o Rocco tem um app para Windows que empresta voz, cérebro e ouvidos.\n\n1. Abra §fRocco Voz e IA§r no PC (vem com o complemento).\n2. Coloque suas chaves lá: Gemini ou Groq para o cérebro, Fish Audio para a voz e Deepgram para o microfone. Ficam criptografadas no seu PC.\n3. Digite isto no chat e aceite:",
+  "rocco.app.how": "Um complemento do Bedrock não pode acessar a internet nem usar o microfone. Por isso o Rocco tem um app para Windows que empresta voz, cérebro e ouvidos.\n\n1. Abra §fRocco Voz e IA§r no PC (baixe na página do Rocco).\n2. Coloque suas chaves lá: Gemini ou Groq para o cérebro, Fish Audio para a voz e Deepgram para o microfone. Ficam criptografadas no seu PC.\n3. Digite isto no chat e aceite:",
   "rocco.app.connected": "§a[Rocco] Voz e IA conectadas.§r Já pode falar comigo no chat, sem comandos.",
   "rocco.app.brain": "Cérebro",
   "rocco.app.voice": "Voz",
@@ -174,6 +174,7 @@
   "rocco.app.test": "Testar a voz",
   "rocco.app.volume": "Volume: %s %%",
   "rocco.app.talk_key": "Para falar com ele: segure a tecla %s.",
+  "rocco.app.talk_free": "Mãos livres: a tecla %s liga e desliga o microfone.",
   "rocco.mic.listening": "§a● Estou ouvindo...",
   "rocco.mic.thinking": "§7...",
   "rocco.mic.nothing": "§7Não entendi. Segure a tecla enquanto fala.",
@@ -183,5 +184,6 @@
   "rocco.problem.ia": "A IA não respondeu:",
   "rocco.problem.voz": "Fiquei sem voz:",
   "rocco.problem.mic": "Não consegui te ouvir:",
-  "rocco.problem.where": "§7(Estado em /rocco:ia)"
+  "rocco.problem.where": "§7(Estado em /rocco:ia)",
+  "rocco.talk.how": "§a[Rocco]§r Para falar comigo: §f/r cebame un mate§r, ou Falar no meu menu. O chat comum não chega até mim, a não ser que você conecte meu app de voz e IA (menu > Voz e IA): com ele eu também falo em voz alta e te ouço pelo microfone."
 }

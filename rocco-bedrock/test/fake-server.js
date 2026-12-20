@@ -378,7 +378,7 @@ export const system = {
   runTimeout(fn, delay = 0) { const id = nextRunId++; timeouts.set(id, { at: tick + Math.max(0, delay), fn }); return id; },
   runInterval(fn, every = 1) { const id = nextRunId++; intervals.set(id, { every: Math.max(1, every), fn, next: tick + every }); return id; },
   clearRun(id) { timeouts.delete(id); intervals.delete(id); },
-  sendScriptEvent(id, message) { log.events.push("scriptevent " + id); system.afterEvents.scriptEventReceive.fire({ id, message }); },
+  sendScriptEvent(id, message) { if (message.length > 2048) throw new Error("evento de mas de 2048 letras: " + id); log.events.push("scriptevent " + id); system.afterEvents.scriptEventReceive.fire({ id, message }); },
   beforeEvents: { startup: signal() },
   afterEvents: { scriptEventReceive: signal() },
 };

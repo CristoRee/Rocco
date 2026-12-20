@@ -22,12 +22,21 @@ const POSES = ["feet", "hand", "head"];
 const DEATH_TICKS = Math.round(ANIMS.death.length * 20);
 const REAPPEAR_TICKS = 300;
 const MOVE_TICKS = 6000;
+const AWAY = 100; // bloques: ningun monstruo persigue tan lejos
+const AWAY_TICKS = 2;
 
 const tellOwner = (rocco, message) => {
   const o = owner(rocco);
   if (o) safe("aviso", () => o.sendMessage(message));
 };
 const coords = (at) => Math.floor(at.x) + ", " + Math.floor(at.y) + ", " + Math.floor(at.z);
+/** Le hablaste y esta enterradito: te dice donde, sin repetirlo a cada rato. */
+export function tellWhere(rocco, player) {
+  const r = rt(rocco);
+  if (now() - (r.toldWhere ?? -999) < 400) return;
+  r.toldWhere = now();
+  player.sendMessage({ translate: "rocco.grave.message", with: [displayName(rocco), coords(rocco.location)] });
+}
 const isAlive = (player) => (player.getComponent("minecraft:health")?.currentValue ?? 1) > 0;
 
 export function onDied(rocco) {
@@ -51,6 +60,35 @@ export function onDied(rocco) {
   tellOwner(rocco, { translate: "rocco.death.message", with: [displayName(rocco)] });
 }
 
+/**
+ * Muerto o enterrado no es un enemigo, pero el juego no lo sabe: al que lo mato le sigue quedando marcado, y le pega a
+ * la nada o a su tumba. Un monstruo solo suelta a su presa si se le va lejos: Rocco sube un instante y vuelve.
+ */
+function slipAway(rocco) {
+  const r = rt(rocco);
+  if (r.away || state(rocco) === "active") return;
+  const home = { ...rocco.location };
+  const { min, max } = rocco.dimension.heightRange;
+  const up = Math.min(home.y + AWAY, max - 2);
+  const y = up - home.y >= 40 ? up : Math.max(min + 1, home.y - AWAY);
+  const trip = { home };
+  r.away = trip;
+  safe("zafar", () => rocco.teleport({ ...home, y }));
+  system.runTimeout(() => {
+    if (r.away !== trip) return;
+    r.away = undefined;
+    if (rocco.isValid) safe("zafar", () => rocco.teleport(home));
+  }, AWAY_TICKS);
+}
+
+/** Alguien le tiro un golpe: si ya estaba muerto, que se olvide de el. */
+export function hitBy(rocco, mob) {
+  if (!mob?.isValid || mob.typeId === "minecraft:player") return;
+  // Mientras se esta cayendo se lo tiene que ver: recien cuando desaparece.
+  if (state(rocco) !== "grave" && !(state(rocco) === "dying" && rt(rocco).vanished)) return;
+  system.run(() => rocco.isValid && slipAway(rocco));
+}
+
 /** Suelta lo que lleva (la mochila no) y desaparece en una nubecita. */
 function vanish(rocco) {
   const r = rt(rocco);
@@ -62,6 +100,7 @@ function vanish(rocco) {
   safe("irse", () => rocco.setProperty("rocco:gone", true));
   // Sin esto queda su sombra en el piso.
   safe("sombra", () => rocco.addEffect("invisibility", REAPPEAR_TICKS + 200, { showParticles: false }));
+  slipAway(rocco);
 }
 
 function dropEverything(rocco) {
@@ -136,6 +175,7 @@ function bury(rocco, dimension, near, message) {
     setData(rocco, "grave_ticks", 0);
     setData(rocco, "grave_moved", undefined);
   }
+  rt(rocco).away = undefined;
   moveTo(rocco, dimension, spot, (there) => lieDown(there, spot, message, fresh));
 }
 

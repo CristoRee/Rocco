@@ -156,9 +156,25 @@ namespace Rocco
 
         public static string Url(string name) { return Get(name).Trim().TrimEnd('/'); }
 
+        /// <summary>Lo que se pega suele traer de mas: espacios, saltos, comillas, "Bearer " o la direccion entera de la voz.</summary>
+        public static string Clean(string name, string value)
+        {
+            if (IsSecret(name))
+            {
+                value = Regex.Replace(value, @"[\s\p{C}]+", " ").Trim(' ', '"', '\'', '`');
+                return Regex.Replace(value, @"(?i)^bearer ", "").Replace(" ", "");
+            }
+            if (name != "fish.voz") return value;
+            Match id = Regex.Match(value, "(?i)[0-9a-f]{32}");
+            return id.Success ? id.Value.ToLowerInvariant() : Regex.Replace(value, @"[\s\p{C}""]+", "");
+        }
+
+        /// <summary>true si es una copia para probar (otra carpeta de datos): ahi no van claves de verdad.</summary>
+        public static readonly bool TestCopy = Environment.GetEnvironmentVariable("ROCCO_APP_DATOS") != null;
+
         public static void Set(string name, string value)
         {
-            value = (value ?? "").Trim();
+            value = Clean(name, (value ?? "").Trim());
             lock (Lock)
             {
                 if (Get(name) == value) return;

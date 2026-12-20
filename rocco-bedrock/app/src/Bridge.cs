@@ -1,9 +1,10 @@
-// La charla con el complemento. Un complemento de Bedrock no puede mandar nada afuera del juego por su cuenta,
+﻿// La charla con el complemento. Un complemento de Bedrock no puede mandar nada afuera del juego por su cuenta,
 // asi que la app le pregunta cada tanto con un comando (rocco:puente) y Rocco le contesta en el resultado. En cada
 // vuelta viaja un pedazo de ida y otro de vuelta; los mensajes largos se parten solos.
 //
-// OJO con el ritmo: si llegan muchos comandos por segundo, Minecraft echa al jugador ("Desconexion del anfitrion").
-// Con 8 por segundo pasaba a los 20 segundos; con 3 anda horas. Por eso hay un cupo (Allowance).
+// OJO con el largo: si llega un comando de casi 500 letras o mas, Minecraft echa al jugador ("Desconexion del
+// anfitrion"). Medido en 26.71: 460 pasa, 499 echa. El ritmo no molesta (aguanta 40 comandos juntos y 20 por segundo),
+// y lo que contesta el juego puede ser largo (16000 letras).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -13,13 +14,11 @@ namespace Rocco
 {
     public sealed class Bridge
     {
-        private const int OutChunk = 1800;
+        private const int OutChunk = 340;
         /// <summary>Cada cuanto se pregunta si no hay nada que llevar.</summary>
-        private const int CalmMs = 350;
+        private const int CalmMs = 200;
         /// <summary>Despues de llevarle algo, enseguida se pasa a buscar lo que contesto (un tick del juego son 50 ms).</summary>
-        private const int FollowMs = 110;
-        private const double PerSecond = 3.2;
-        private const double Burst = 7;
+        private const int FollowMs = 60;
         private const int AnswerMs = 6000;
 
         private readonly GameSocket socket;
@@ -126,7 +125,8 @@ namespace Rocco
             answered.Set();
         }
 
-        public static bool Trace;
+        /// <summary>Para buscar fallas: anota todo lo que va y viene con el juego (variable ROCCO_APP_TRAZA).</summary>
+        public static readonly bool Trace = Environment.GetEnvironmentVariable("ROCCO_APP_TRAZA") == "1";
 
         /// <summary>Corre un comando y devuelve lo que contesto, o null si no contesto.</summary>
         private string Ask(string line)
@@ -134,28 +134,13 @@ namespace Rocco
             string id = Guid.NewGuid().ToString();
             answered.Reset();
             waitingFor = id;
+            if (Trace) Log.Info("app: " + (line.Length > 700 ? line.Substring(0, 700) : line));
             Command(line, id);
             if (!answered.WaitOne(AnswerMs) || !alive) return null;
             return lastAnswer ?? "";
         }
 
         // ------------------------------------------------------------ las vueltas
-
-        private double saved = Burst;
-        private DateTime lastAsk = DateTime.UtcNow;
-
-        /// <summary>Espera hasta que haya cupo para otro comando.</summary>
-        private void Allowance()
-        {
-            while (alive)
-            {
-                DateTime now = DateTime.UtcNow;
-                saved = Math.Min(Burst, saved + (now - lastAsk).TotalSeconds * PerSecond);
-                lastAsk = now;
-                if (saved >= 1) { saved -= 1; return; }
-                Thread.Sleep((int)Math.Ceiling((1 - saved) / PerSecond * 1000));
-            }
-        }
 
         private void Run()
         {
@@ -170,7 +155,6 @@ namespace Rocco
                 int misses = 0;
                 while (alive)
                 {
-                    Allowance();
                     string chunk;
                     lock (sync) chunk = outgoing.ToString(0, Math.Min(OutChunk, outgoing.Length));
                     seq++;

@@ -105,8 +105,8 @@ export function openMenu(rocco, player) {
     ["talk", "rocco.menu.talk", I + "book_writable"],
     ["personality", "rocco.menu.personality", I + "rocco/flor_amistad"],
     ["help", "rocco.menu.help", I + "book_normal"],
-    ["close", "rocco.menu.close", undefined],
-    ["cancel", working ? "rocco.menu.cancel" : "", undefined],
+    ["close", "rocco.menu.close", "textures/ui/rocco/cerrar"],
+    ["cancel", working ? "rocco.menu.cancel" : "", "textures/ui/rocco/cerrar"],
   ];
   const form = new ActionFormData().title(MENU + displayName(rocco)).body(headerText(rocco));
   for (const [, key, icon, on] of entries) {
@@ -217,7 +217,7 @@ function gearForm(rocco, player) {
   const form = new ActionFormData().title(GEAR + displayName(rocco)).body(headerText(rocco));
   const wornButton = (slot, id) => form.button(
     // Con algo puesto alcanza con el nombre: el dibujo ya dice que lugar es, y las dos cosas no entran.
-    { rawtext: id ? [itemName(new ItemStack(id, 1))] : [{ translate: "rocco.gear." + slot }, { text: ": §7-" }] },
+    { rawtext: id ? [itemName(new ItemStack(id, 1))] : [{ translate: "rocco.gear." + slot }, { text: ": -" }] },
     gearIcon(id) ?? (SLOT_ICON[slot] ? "textures/ui/empty_armor_slot_" + SLOT_ICON[slot] : undefined));
   for (const slot of GEAR_ORDER) wornButton(slot, g[slot]);
   wornButton("pack", pack ? "rocco:mochila_" + pack : undefined);
@@ -229,7 +229,7 @@ function gearForm(rocco, player) {
   form.button({ translate: "rocco.gear.back" });
   form.button("", portrait(rocco));
   for (const [use, key, icon] of USES) {
-    form.button({ rawtext: [{ text: usesOf(rocco) & use ? "§a✔ " : "§7✘ " }, { translate: key }] }, icon);
+    form.button({ rawtext: [{ text: usesOf(rocco) & use ? "§2✔ " : "§8✘ " }, { translate: key }] }, icon);
   }
   headerExtras(form, rocco, player);
   form.show(player).then((res) => {
@@ -372,8 +372,8 @@ function personalityForm(rocco, player) {
   new ActionFormData()
     .title({ translate: "rocco.menu.personality" })
     .body({ translate: "rocco.menu.personality.body" })
-    .button({ rawtext: [{ text: mode === "chill" ? "§a✓ " : "" }, { translate: "rocco.menu.mode.chill" }] })
-    .button({ rawtext: [{ text: mode === "sin_filtro" ? "§a✓ " : "" }, { translate: "rocco.menu.mode.sin_filtro" }] })
+    .button({ rawtext: [{ text: mode === "chill" ? "§2✓ " : "" }, { translate: "rocco.menu.mode.chill" }] })
+    .button({ rawtext: [{ text: mode === "sin_filtro" ? "§2✓ " : "" }, { translate: "rocco.menu.mode.sin_filtro" }] })
     .show(player)
     .then((res) => {
       if (res.canceled || res.selection === undefined || !rocco.isValid) return;

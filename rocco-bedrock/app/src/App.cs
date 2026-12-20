@@ -84,7 +84,7 @@ namespace Rocco
         {
             List<Provider> ready = Brain.Candidates();
             string brain = ready.Count == 0 ? "" : Brain.LastUsed != "" ? Brain.LastUsed : ready[0].Label;
-            return Json.Obj("t", "estado", "nuevo", fresh, "ia", ready.Count > 0, "voz", Voice.Usable, "emociones", Voice.Emotions, "mic", Ears.Ready, "tecla", KeyName,
+            return Json.Obj("t", "estado", "nuevo", fresh, "ia", ready.Count > 0, "voz", Voice.Usable, "emociones", Voice.Emotions, "mic", Ears.Ready, "tecla", KeyName, "libres", Settings.Get("mic.modo") == "manoslibres",
                 "detalle", Json.Obj(
                     "ia", Json.Obj("con", brain, "error", Brain.LastError),
                     "voz", Json.Obj("con", Voice.Ready ? Voice.Fish ? "Fish Audio" : Settings.Get("vozpropia.modelo") : "", "error", Voice.LastError, "apagada", !Settings.On("voz.activa"), "volumen", Settings.Number("voz.volumen")),

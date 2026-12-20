@@ -159,7 +159,7 @@ namespace Rocco
         public MainWindow()
         {
             using (Graphics g = CreateGraphics()) scale = g.DpiX / 96f;
-            Text = "Rocco: " + Tr.T("voz e IA");
+            Text = (Settings.TestCopy ? "[COPIA DE PRUEBA] " : "") + "Rocco: " + Tr.T("voz e IA");
             Font = Look.Normal;
             BackColor = Look.Back;
             ForeColor = Look.Ink;
@@ -279,6 +279,7 @@ namespace Rocco
 
         private void Heading(string title, string text)
         {
+            if (Settings.TestCopy) column.Controls.Add(Say("COPIA DE PRUEBA: no pongas tus claves acá. Es para desarrollar, con servicios falsos.", Look.Red, Look.Head, 0, 6));
             column.Controls.Add(Say(title, Look.Ink, Look.Title, 0, 2));
             column.Controls.Add(Say(text, Look.Soft, null, 0, 16));
         }

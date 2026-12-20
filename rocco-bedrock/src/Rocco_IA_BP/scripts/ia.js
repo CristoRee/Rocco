@@ -1,13 +1,12 @@
-// Rocco IA: el paquete opcional para servidores dedicados (BDS). Escucha los pedidos del paquete
-// principal (scriptevent rocco:ia_pedido), le pregunta a la IA con la personalidad de Rocco y
-// devuelve la respuesta (rocco:ia_respuesta). Tambien deja hablarle directo en el chat.
+// Rocco IA: el paquete opcional para servidores dedicados (BDS). El pedido lo arma entero el paquete principal
+// (brain.js: personalidad, lo que pasa en el mundo, la charla) y llega en pedazos (scriptevent rocco:ia_pedido); aca
+// solo se le pregunta a la IA y se devuelve lo que contesto (rocco:ia_respuesta). Tambien deja hablarle en el chat.
 //
 // La clave NUNCA va en el paquete: el servidor la lee de config/<uuid de este paquete>/secrets.json
 // y el proveedor y el modelo de variables.json (ver LEEME).
 import { world, system } from "@minecraft/server";
 import { http, HttpRequest, HttpHeader, HttpRequestMethod } from "@minecraft/server-net";
 import { secrets, variables } from "@minecraft/server-admin";
-import { PROMPTS, FACES } from "./gen/prompt.js";
 
 const PROVIDERS = {
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta", model: "gemma-4-26b-a4b-it" },
@@ -17,17 +16,6 @@ const PROVIDERS = {
   propio: { url: "", model: "auto" },
 };
 const TIMEOUT_SECONDS = 9;
-
-// Lo que puede hacer en Bedrock (los verbos de chat.js del paquete principal).
-const ACTIONS = [
-  "seguir | follow the player", "esperar | stay here, stop following", "parar | stop what you're doing",
-  "teletransportarse | appear next to the player", "dar_cola | give the player a Roco Cola",
-  "mate | drink mate yourself", "cebar_mate | share mate with the player (you pour, they drink)",
-  "bailar | dance", "aplaudir | clap", "festejar | celebrate", "saludar | wave",
-  "asado | make a barbecue (needs raw meat and coal)", "tortas_fritas | fry tortas fritas (needs wheat)",
-  "jugar_truco | set up the truco table and play", "sentarse | sit down", "dormir | lie down to sleep",
-  "levantarse | get up",
-];
 
 function setting(name, fallback) {
   try {
@@ -55,23 +43,12 @@ function key() {
 let lastError = "";
 let autoModel = null;
 
-// ---------------------------------------------------------------- el prompt
-
+/** El texto de la personalidad con sus marcadores completos ("@clave" es otro de los bloques). */
 function systemPrompt(req) {
-  const mode = req.modo === "sin_filtro" ? "sin_filtro" : "chill";
-  const actions = [
-    "When the player asks for something you can really do, answer normally AND end your reply with exactly one order line:",
-    "#accion: <verb>",
-    "Verbs:",
-    ...ACTIONS.map((a) => "- " + a),
-    "Only use a verb when they really ask for it. Without an order, don't write the line.",
-  ].join("\n");
-  const rightNow = [
-    "The player is " + req.jugador + ". Your name is " + req.nombre + ".",
-    "You're in Minecraft Bedrock (" + String(req.hora || "").replace("minecraft:", "") + ").",
-    req.memoria && req.memoria.length ? "Recent memory:\n" + req.memoria.map((m) => "- " + m).join("\n") : "",
-  ].filter(Boolean).join("\n");
-  return PROMPTS[mode].replace("{{actions}}", actions).replace("{{faces}}", FACES[mode]).replace("{{right_now}}", rightNow);
+  return req.blocks[req.sistema].replace(/\{\{(\w+)\}\}/g, (_, name) => {
+    const value = String(req.con[name] ?? "");
+    return value.startsWith("@") && req.blocks[value.slice(1)] ? req.blocks[value.slice(1)] : value;
+  });
 }
 
 // ---------------------------------------------------------------- la llamada
@@ -105,8 +82,8 @@ async function ask(req) {
     request.headers = [new HttpHeader("Content-Type", "application/json"), new HttpHeader("x-goog-api-key", secret ?? "")];
     request.body = JSON.stringify({
       systemInstruction: { parts: [{ text: prompt }] },
-      contents: [{ role: "user", parts: [{ text: req.texto }] }],
-      generationConfig: { temperature: 0.9, maxOutputTokens: 300 },
+      contents: [...req.charla.map(([who, text]) => ({ role: who === "j" ? "user" : "model", parts: [{ text }] })), { role: "user", parts: [{ text: req.pregunta }] }],
+      generationConfig: { temperature: 0.9, maxOutputTokens: 400 },
     });
   } else {
     // La clave de estos proveedores se guarda completa como "Bearer ..." (el servidor no deja
@@ -119,9 +96,9 @@ async function ask(req) {
     request.headers = headers;
     request.body = JSON.stringify({
       model,
-      messages: [{ role: "system", content: prompt }, { role: "user", content: req.texto }],
+      messages: [{ role: "system", content: prompt }, ...req.charla.map(([who, text]) => ({ role: who === "j" ? "user" : "assistant", content: text })), { role: "user", content: req.pregunta }],
       temperature: 0.9,
-      max_tokens: 300,
+      max_tokens: 400,
     });
   }
   request.timeout = TIMEOUT_SECONDS;
@@ -135,48 +112,40 @@ async function ask(req) {
   return text;
 }
 
-// "@smug Que te crees?\n#accion: bailar" -> cara, texto y orden.
-function parse(answer) {
-  let text = String(answer).trim();
-  let cara = "happy";
-  let accion = "";
-  const order = text.match(/#accion:\s*([a-z_]+)/i);
-  if (order) {
-    accion = order[1].toLowerCase();
-    text = text.replace(/#accion:[^\n]*/i, "").trim();
-  }
-  const face = text.match(/^\s*[*_]*[@[]([a-z_]+)\]?[*_]*/i);
-  if (face) {
-    cara = face[1].toLowerCase();
-    text = text.slice(face[0].length).trim();
-  }
-  text = text.replace(/\s*\[[a-zA-Z ]{2,24}\]/g, "").replace(/@voz:\S+/gi, "").trim();
-  return { texto: text.slice(0, 400), cara, accion };
-}
-
 // ---------------------------------------------------------------- los eventos
+
+const parts = new Map(); // pedido -> sus pedazos
 
 system.afterEvents.scriptEventReceive.subscribe((event) => {
   if (event.id !== "rocco:ia_pedido") return;
-  let req;
+  let piece;
   try {
-    req = JSON.parse(event.message);
+    piece = JSON.parse(event.message);
   } catch {
     return;
   }
+  const all = parts.get(piece.id) ?? [];
+  all[piece.i] = piece.d;
+  parts.set(piece.id, all);
+  if (all.filter((x) => x !== undefined).length < piece.n) return;
+  parts.delete(piece.id);
+  answer(piece.id, JSON.parse(all.join("")));
+});
+
+function answer(id, req) {
+  const send = (message) => system.sendScriptEvent("rocco:ia_respuesta", JSON.stringify({ id, ...message }));
   ask(req)
-    .then((answer) => {
+    .then((text) => {
       lastError = "";
-      const out = parse(answer);
-      system.sendScriptEvent("rocco:ia_respuesta", JSON.stringify({ id: req.id, ...out }).slice(0, 1900));
+      send({ ok: true, texto: String(text).slice(0, 1200) });
     })
     .catch((e) => {
-      lastError = String(e);
+      lastError = String(e?.message ?? e).slice(0, 200);
       console.warn("[Rocco IA] " + lastError);
       // Sin respuesta: el paquete principal contesta con sus frases propias.
-      system.sendScriptEvent("rocco:ia_respuesta", JSON.stringify({ id: req.id, texto: "" }));
+      send({ ok: false, tipo: "Server", error: lastError });
     });
-});
+}
 
 // Hablarle en el chat: si escribis cerca de tu Rocco (o empezas con "rocco"), le llega.
 world.beforeEvents.chatSend.subscribe((event) => {

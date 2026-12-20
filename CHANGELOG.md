@@ -28,7 +28,8 @@
 - **En los menús, el Rocco chiquito** ya no muestra su nombre ni sus corazones encima.
 - **Si ya tenía un enemigo marcado mientras hacía otra cosa** (por ejemplo, tomando mate), a veces no lo dejaba para ir a pelear.
 - **Si le pedías mate con monstruos cerca** te decía "Dejame llegar a tierra firme". Ahora te dice que primero hay que sacar a los bichos.
-- **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate".
+- **El termo en la mano:** cuando ceba o toma mate, el termo le quedaba un poco atrás, atravesándole el brazo. Ahora lo agarra de la manija, adelante.
+- **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate". Con IA también lo hace al toque, sin preguntarle.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.
 

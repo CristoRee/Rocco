@@ -290,27 +290,34 @@ export default async function chores({ p, rocco, overworld, run, say, inv, count
     const health = rocco.getComponent("minecraft:health");
     const r = rt(rocco);
     const calm = () => { r.lastHurtAt = -9999; r.calmUntil = 0; r.fight = null; r.nextFood = r.nextPotion = r.nextGolden = 0; };
-    const settled = async () => { await run(25); for (let i = 0; i < 200 && r.errand; i++) await run(1); };
+    // Si justo anda en un gesto suyo (un mate, bailar), come cuando termina: la vida se le pone cuando esta libre.
+    const free = async () => { for (let i = 0; i < 1200 && (r.task || r.scene || r.pose !== "stand"); i++) await run(1); };
+    const settled = async (hp) => {
+      for (let turn = 0; turn < 5; turn++) {
+        await free();
+        health.setCurrentValue(hp);
+        await run(21);
+        if (r.errand || !r.task) break;
+      }
+      for (let i = 0; i < 200 && r.errand; i++) await run(1);
+    };
     give("minecraft:bread", 2);
     give("minecraft:golden_apple");
     rocco.setDynamicProperty("rocco:saturation", undefined);
     calm();
-    health.setCurrentValue(18);
-    await settled();
+    await settled(18);
     ok("cuidarse: con la vida bien no come", count(rocco, "minecraft:bread") === 2);
-    health.setCurrentValue(8);
-    await settled();
+    await settled(8);
     ok("cuidarse: lastimado come un pan", count(rocco, "minecraft:bread") === 1);
     const before = health.currentValue;
     await run(150);
     ok("cuidarse: recien comido se cura al doble", health.currentValue - before >= 4);
     calm();
     r.lastHurtAt = r.calmUntil = 1e9;
-    health.setCurrentValue(5);
-    await settled();
+    await settled(5);
     ok("cuidarse: sin permiso no gasta la manzana", count(rocco, "minecraft:golden_apple") === 1 && count(rocco, "minecraft:bread") === 1);
     toggleUse(rocco, GOLDEN);
-    await settled();
+    await settled(5);
     ok("cuidarse: con permiso y en apuros, si", count(rocco, "minecraft:golden_apple") === 0);
     toggleUse(rocco, GOLDEN);
     check("cuidarse: los permisos vuelven", usesOf(rocco) === 1 && !(usesOf(rocco) & POTIONS));

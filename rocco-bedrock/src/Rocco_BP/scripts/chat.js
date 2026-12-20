@@ -18,7 +18,7 @@ import { startAsado, startTortas, stopCooking } from "./cooking.js";
 import { inviteTruco } from "./truco/session.js";
 import { doWork } from "./work.js";
 import { askDown, askForWolf, hopOff } from "./travel.js";
-import { callGrave } from "./grave.js";
+import { callGrave, tellWhere } from "./grave.js";
 import { findRocco, lastSeen } from "./finder.js";
 import { moveTo } from "./cross.js";
 import { eatEnderChest } from "./ender.js";
@@ -88,6 +88,8 @@ export function hear(rocco, player, message, echo = true) {
     if (state(rocco) === "plant") player.sendMessage({ translate: "rocco.chat.asleep" });
     // Llamarlo trae su tumba al lado tuyo.
     else if (ownerId(rocco) === player.id && (P.CALL.test(normalize(text)) || P.FAR_CALL.test(normalize(text)))) callGrave(rocco, player);
+    // Enterradito no contesta: que no parezca que no te hace caso.
+    else if (state(rocco) === "grave" && ownerId(rocco) === player.id) tellWhere(rocco, player);
     return;
   }
   // Del otro lado de un portal: no te escucha, pero si lo llamaste viene.
