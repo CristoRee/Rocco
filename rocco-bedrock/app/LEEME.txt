@@ -1,27 +1,65 @@
-ROCCO VOZ E IA (para Minecraft Bedrock en Windows)
+﻿ROCCO VOZ E IA 1.0.0
+Para Rocco en Minecraft Bedrock (Windows 10 y 11)
 ==================================================
 
-Le da a Rocco su cerebro (Gemini, Groq, OpenRouter u otra IA), su voz (Fish Audio) y sus oidos (Deepgram).
+Le da a Rocco su cerebro, su voz y sus oídos:
+  - Cerebro: Gemini, Groq, OpenRouter, Ollama o cualquier servicio compatible con OpenAI.
+  - Voz: Fish Audio (con emociones) o un servicio propio.
+  - Micrófono: Deepgram o un Whisper compatible con OpenAI.
 
-1. Abri "Rocco Voz e IA.exe". No se instala nada. Si Windows avisa que no lo conoce: Mas informacion > Ejecutar de
-   todas formas (no esta firmada; el codigo es publico en github.com/CristoRee/Rocco, carpeta rocco-bedrock/app).
-2. Pone tus claves en Cerebro, Voz y Microfono. Con una de Cerebro ya charla; las otras dos son opcionales.
-3. Apreta "Preparar Minecraft" (una sola vez, con el juego cerrado).
-4. Entra a tu mundo, abri el chat y escribi:   /connect localhost:19141
-   y elegi "Confio en este servidor". Es la app, en tu propia PC. Esto es cada vez que entras a un mundo.
+CÓMO SE USA
+1. Abrí "Rocco Voz e IA.exe". No se instala nada.
+   Si Windows dice que protegió tu PC: "Más información" > "Ejecutar de todas formas".
+   La app no está firmada; el código es público en github.com/CristoRee/Rocco (carpeta rocco-bedrock/app).
+2. Poné tus claves en Cerebro, Voz y Micrófono. Con una sola clave de Cerebro ya charla
+   (Gemini y Groq tienen claves gratis); la voz y el micrófono son opcionales.
+3. Una sola vez, con Minecraft cerrado, apretá "Preparar Minecraft".
+4. Entrá a tu mundo (con el complemento Rocco activado), abrí el chat y escribí:
+       /connect localhost:19141
+   y elegí "Confío en este servidor". Es esta app, en tu propia PC.
+   Este paso es cada vez que entrás a un mundo: Minecraft no deja que sea automático.
 
-Ya esta: escribile en el chat, o mantene apretada la V y hablale.
+Listo: escribile en el chat como a cualquiera, o mantené apretada la tecla V y hablale.
+En el menú de Rocco, "Voz e IA" muestra cómo anda todo y prende o apaga la voz y el micrófono.
 
-Las claves quedan cifradas en tu PC (solo tu usuario de Windows las puede leer) y solo viajan a cada servicio.
+PRIVACIDAD
+Tus claves se guardan cifradas en esta PC (solo tu usuario de Windows puede leerlas) y solo se
+usan para hablar con cada servicio. Nunca pasan por el juego ni por un servidor. La app solo
+acepta conexiones de esta misma PC.
 
---------------------------------------------------
+PARA DESINSTALAR
+Borrá el .exe y la carpeta %APPDATA%\RoccoBedrock (ahí están tus ajustes).
 
-ROCCO VOICE AND AI (for Minecraft Bedrock on Windows)
 
-1. Open "Rocco Voz e IA.exe". Nothing gets installed. If Windows says it doesn't know it: More info > Run anyway.
-2. Add your keys under Brain, Voice and Microphone. One Brain key is enough to chat; the other two are optional.
-3. Press "Set up Minecraft" (just once, with the game closed).
-4. Join your world, open the chat and type:   /connect localhost:19141
-   then choose "I trust this server". It's this app, on your own PC. Do this every time you join a world.
+==================================================
+ROCCO VOICE & AI 1.0.0
+For Rocco in Minecraft Bedrock (Windows 10 and 11)
+==================================================
 
-That's it: write to him in the chat, or hold V and talk.
+Gives Rocco a brain, a voice and ears:
+  - Brain: Gemini, Groq, OpenRouter, Ollama or any OpenAI-compatible service.
+  - Voice: Fish Audio (with emotions) or your own service.
+  - Microphone: Deepgram or an OpenAI-compatible Whisper.
+
+HOW TO USE IT
+1. Open "Rocco Voz e IA.exe". Nothing gets installed.
+   If Windows says it protected your PC: "More info" > "Run anyway".
+   The app isn't signed; its source code is public at github.com/CristoRee/Rocco (rocco-bedrock/app).
+2. Add your keys under Brain, Voice and Microphone. One Brain key is enough to chat
+   (Gemini and Groq have free keys); voice and microphone are optional.
+3. Just once, with Minecraft closed, press "Set up Minecraft".
+4. Join your world (with the Rocco add-on on), open the chat and type:
+       /connect localhost:19141
+   then choose "I trust this server". It's this app, on your own PC.
+   You do this every time you join a world: Minecraft doesn't allow it to be automatic.
+
+That's it: write to him in the chat like to anyone else, or hold V and talk.
+In Rocco's menu, "Voice & AI" shows how everything is going and turns the voice and mic on or off.
+
+PRIVACY
+Your keys are stored encrypted on this PC (only your Windows user can read them) and are only
+used to talk to each service. They never go through the game or a server. The app only accepts
+connections from this same PC.
+
+TO UNINSTALL
+Delete the .exe and the %APPDATA%\RoccoBedrock folder (your settings are there).
