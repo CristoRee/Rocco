@@ -29,8 +29,11 @@ public final class RoccoCooking
     // En el ciclo del asado: agarra la cruda del estante (0,6 s) y deja la hecha al costado (4,45 s).
     private static final int ASADO_GRAB_TICK = 12;
     private static final int ASADO_DONE_TICK = 89;
-    // En el ciclo de las tortas, la torta cae al pote a los 15,35 s.
+    // En el ciclo de las tortas agarra un pedazo de masa a los 1,6 s y la torta cae al pote a los 15,35 s.
+    private static final int TORTAS_GRAB_TICK = 32;
     private static final int TORTAS_DONE_TICK = 307;
+    // Con este trigo o mas la masa arranca entera; con menos, mas chica.
+    private static final int DOUGH_FOR_FULL = 4;
     // A los 2,4 s de terminar dice "a comer" (con la tapa cerrandose).
     private static final int END_LINE_TICK = 20;
     // Hasta donde puede quedar el que pidio la comida antes de que Rocco guarde todo.
@@ -62,6 +65,9 @@ public final class RoccoCooking
     // Las tortas que estan en el pote.
     private int inBowl;
     private int made;
+    // La masa: para cuantas tortas se hizo y cuantos pedazos le quedan. Solo cambia cuando agarra uno.
+    private int doughTotal;
+    private int doughLeft;
 
     RoccoCooking(RoccoEntity rocco)
     {
@@ -140,6 +146,8 @@ public final class RoccoCooking
         begin(player, Kind.TORTAS);
         this.inBowl = 0;
         this.made = 0;
+        this.doughTotal = Inv.count(this.rocco.inventory(), Items.WHEAT);
+        this.doughLeft = this.doughTotal;
         this.click = CookClickEntity.spawn(this.rocco, modelToWorld(-9.0D, 7.0D, 4.35D), true);
         go(RoccoScene.TORTAS_START);
         this.rocco.sayLine(RoccoExpression.HAPPY, "tortas_start");
@@ -432,7 +440,10 @@ public final class RoccoCooking
 
     private void nextTortas()
     {
-        if (this.wrapUp || Inv.count(this.rocco.inventory(), Items.WHEAT) <= 0)
+        int wheat = Inv.count(this.rocco.inventory(), Items.WHEAT);
+        // Si le sacaron trigo, la masa no puede ser mas de lo que queda.
+        this.doughLeft = Math.min(this.doughLeft, wheat);
+        if (this.wrapUp || wheat <= 0)
         {
             go(RoccoScene.TORTAS_END);
             return;
@@ -445,6 +456,14 @@ public final class RoccoCooking
     private void tortasEvents(int t)
     {
         boolean cycle = this.step == RoccoScene.TORTAS_A || this.step == RoccoScene.TORTAS_B;
+        // Pellizca la masa: ahi se achica (si le dieron mas trigo, ahi crece).
+        if (cycle && t == TORTAS_GRAB_TICK)
+        {
+            int wheat = Inv.count(this.rocco.inventory(), Items.WHEAT);
+            this.doughTotal = Math.max(this.doughTotal, wheat);
+            this.doughLeft = Math.max(0, wheat - 1);
+            updateBones();
+        }
         if (cycle && t == TORTAS_DONE_TICK)
         {
             if (!Inv.take(this.rocco.inventory(), Items.WHEAT, 1).isEmpty())
@@ -539,8 +558,8 @@ public final class RoccoCooking
         }
         else if (this.kind == Kind.TORTAS)
         {
-            int wheat = Inv.count(this.rocco.inventory(), Items.WHEAT);
-            int dough = wheat >= 6 ? 1 : wheat >= 3 ? 2 : wheat >= 1 ? 3 : 0;
+            int dough = this.doughLeft <= 0 ? 0 : Math.max(1, (int) Math.ceil(
+                    (double) RoccoScene.DOUGH_FULL * this.doughLeft / Math.max(this.doughTotal, DOUGH_FOR_FULL)));
             int bowl = Math.min(4, (this.inBowl + 1) / 2);
             this.rocco.setSceneBones(RoccoScene.tortasBits(dough, bowl));
         }

@@ -113,13 +113,14 @@ public enum RoccoScene
     // bits 0-1: la carne en la parrilla (0 ninguna, 1 vaca, 2 cerdo, 3 oveja)
     // bits 2-3: la proxima cruda del estante (igual)
     // bits 4-11: las cuatro piezas hechas del costado, dos bits cada una
-    // bits 12-13: el tamaño de la masa (0 nada, 1 grande, 2 mediana, 3 chica)
-    // bits 14-16: los niveles del pote de tortas (0 a 4)
-    // bits 17-18: las cartas del abanico (0 a 3)
+    // bits 12-16: lo que queda de la masa (0 nada, de 1, la ultima bolita, a 31, la masa entera)
+    // bits 17-19: los niveles del pote de tortas (0 a 4)
+    // bits 20-21: las cartas del abanico (0 a 3)
     public static final int MEAT_NONE = 0;
     public static final int MEAT_BEEF = 1;
     public static final int MEAT_PORK = 2;
     public static final int MEAT_LAMB = 3;
+    public static final int DOUGH_FULL = 31;
 
     public static int cookMeat(int bits)
     {
@@ -138,17 +139,23 @@ public enum RoccoScene
 
     public static int dough(int bits)
     {
-        return (bits >> 12) & 3;
+        return (bits >> 12) & 31;
+    }
+
+    // La masa es una sola que se achica: entera en 1, la ultima bolita a 0,3.
+    public static float doughScale(int dough)
+    {
+        return 0.3F + 0.7F * Math.max(0, Math.min(DOUGH_FULL, dough)) / DOUGH_FULL;
     }
 
     public static int bowl(int bits)
     {
-        return (bits >> 14) & 7;
+        return (bits >> 17) & 7;
     }
 
     public static int fan(int bits)
     {
-        return (bits >> 17) & 3;
+        return (bits >> 20) & 3;
     }
 
     public static int asadoBits(int cooking, int next, int[] warm, int warmCount)
@@ -163,11 +170,11 @@ public enum RoccoScene
 
     public static int tortasBits(int dough, int bowl)
     {
-        return ((dough & 3) << 12) | ((Math.min(4, bowl) & 7) << 14);
+        return (Math.max(0, Math.min(DOUGH_FULL, dough)) << 12) | ((Math.min(4, bowl) & 7) << 17);
     }
 
     public static int trucoBits(int fan)
     {
-        return (Math.max(0, Math.min(3, fan)) & 3) << 17;
+        return (Math.max(0, Math.min(3, fan)) & 3) << 20;
     }
 }

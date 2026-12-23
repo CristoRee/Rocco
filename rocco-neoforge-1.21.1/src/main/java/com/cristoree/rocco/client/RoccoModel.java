@@ -189,11 +189,18 @@ public class RoccoModel extends GeoModel<RoccoEntity>
         }
         if (tortas)
         {
+            // Una sola masa que se achica de a poco (dough_2 y dough_3 eran los tamaños fijos de antes).
             int dough = RoccoScene.dough(bits);
-            for (int size = 1; size <= 3; size++)
+            hide("dough_1", dough == 0);
+            hide("dough_2", true);
+            hide("dough_3", true);
+            float scale = RoccoScene.doughScale(dough);
+            bone("dough_1").ifPresent(bone ->
             {
-                hide("dough_" + size, dough != size);
-            }
+                bone.setScaleX(scale);
+                bone.setScaleY(scale);
+                bone.setScaleZ(scale);
+            });
             int bowl = RoccoScene.bowl(bits);
             for (int level = 1; level <= 4; level++)
             {

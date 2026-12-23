@@ -28,7 +28,7 @@ PROPERTIES = {
     "rocco:tilt": {"type": "int", "range": [-60, 80], "default": 0, "client_sync": True},
     "rocco:mount": {"type": "int", "range": [0, 2], "default": 0, "client_sync": True},
     # Los huesos de las escenas (RoccoScene: carne, masa, pote, cartas), empaquetados.
-    "rocco:bits": {"type": "int", "range": [0, 1048575], "default": 0, "client_sync": True},
+    "rocco:bits": {"type": "int", "range": [0, 4194303], "default": 0, "client_sync": True},
     "rocco:armor_head": {"type": "int", "range": [0, 7], "default": 0, "client_sync": True},
     "rocco:armor_chest": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},
     "rocco:armor_legs": {"type": "int", "range": [0, 6], "default": 0, "client_sync": True},

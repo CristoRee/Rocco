@@ -319,11 +319,13 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
         }
         if (state.tortas)
         {
+            // Una sola masa que se achica de a poco (dough_2 y dough_3 eran los tamaños fijos de antes).
             int dough = RoccoScene.dough(bits);
-            for (int size = 1; size <= 3; size++)
-            {
-                hide(snapshots, "dough_" + size, dough != size);
-            }
+            hide(snapshots, "dough_1", dough == 0);
+            hide(snapshots, "dough_2", true);
+            hide(snapshots, "dough_3", true);
+            float scale = RoccoScene.doughScale(dough);
+            snapshots.ifPresent("dough_1", bone -> bone.setScale(scale, scale, scale));
             int bowl = RoccoScene.bowl(bits);
             for (int level = 1; level <= 4; level++)
             {

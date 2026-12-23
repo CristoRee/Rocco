@@ -12,7 +12,12 @@ import { keep } from "./bag.js";
 
 const ASADO_GRAB_TICK = 12;
 const ASADO_DONE_TICK = 89;
+// En el ciclo de las tortas agarra un pedazo de masa a los 1,6 s y la torta cae al pote a los 15,35 s.
+const TORTAS_GRAB_TICK = 32;
 const TORTAS_DONE_TICK = 307;
+// La masa (bits 12-16): de 1, la ultima bolita, a 31, entera. Con 4 trigos o mas arranca entera.
+const DOUGH_FULL = 31;
+const DOUGH_FOR_FULL = 4;
 const END_LINE_TICK = 20;
 const PIECES_PER_COAL = 16;
 const MAX_DISTANCE = 32;
@@ -66,7 +71,15 @@ function bits(scene) {
     for (let i = 0; i < Math.min(4, scene.ready.length); i++) b |= (scene.ready[i] & 3) << (4 + i * 2);
     return b;
   }
-  return ((scene.dough & 3) << 12) | ((Math.min(4, scene.bowl) & 7) << 14);
+  // El pote: un nivel cada dos tortas, hasta cuatro (como en Java).
+  const bowl = Math.min(4, Math.ceil(scene.inBowl / 2));
+  return (doughLevel(scene) << 12) | (bowl << 17);
+}
+
+/** La masa solo cambia cuando agarra un pedazo: lo que queda, contra el trigo con que la hizo. */
+function doughLevel(scene) {
+  if (scene.doughLeft <= 0) return 0;
+  return Math.min(DOUGH_FULL, Math.max(1, Math.ceil((DOUGH_FULL * scene.doughLeft) / Math.max(scene.doughTotal, DOUGH_FOR_FULL))));
 }
 
 function updateBits(rocco, scene) {
@@ -124,7 +137,8 @@ export function startTortas(rocco, player) {
   }
   clearTable(rocco);
   comeNear(rocco, player);
-  const scene = { kind: "tortas", cook: player ? player.id : null, dough: 0, bowl: 0, alternate: false, wrapUp: false, made: 0 };
+  const wheat = count(rocco, ["minecraft:wheat"]);
+  const scene = { kind: "tortas", cook: player ? player.id : null, doughTotal: wheat, doughLeft: wheat, inBowl: 0, alternate: false, wrapUp: false, made: 0 };
   r.scene = scene;
   rocco.triggerEvent("rocco:busy");
   setData(rocco, "mate_out", true);
@@ -144,7 +158,7 @@ export function stopCooking(rocco) {
   // Con una carne en la pinza la termina; si no, cierra ya (como en Java).
   const holding = scene.kind === "asado" && scene.step.startsWith("asado_cycle") && now() - scene.stepStart >= ASADO_GRAB_TICK;
   if (!holding && !scene.step.endsWith("_end")) {
-    scene.grilling = scene.following = scene.dough = 0;
+    scene.grilling = scene.following = 0;
     go(rocco, scene, scene.kind + "_end");
   }
   return true;
@@ -167,8 +181,8 @@ export function touchCooking(rocco, player) {
   const asado = scene.kind === "asado";
   let id;
   if (asado && scene.ready.length) id = RAW.find((x) => x.meat === scene.ready.pop())?.cooked;
-  if (!asado && scene.bowl > 0) {
-    scene.bowl--;
+  if (!asado && scene.inBowl > 0) {
+    scene.inBowl--;
     id = "rocco:torta_frita";
   }
   updateBits(rocco, scene);
@@ -227,8 +241,9 @@ function grilled(rocco, scene) {
   const raw = RAW.find((x) => x.meat === scene.grilling);
   if (!raw || !take(rocco, [raw.item])) return;
   scene.coalLeft--;
+  // Todas las hechas (se ven las primeras cuatro), y la parrilla queda vacia hasta la proxima (como en Java).
   scene.ready.push(raw.meat);
-  if (scene.ready.length > 4) scene.ready.shift();
+  scene.grilling = 0;
   addCooked(rocco, raw.cooked);
   scene.made++;
   sound(rocco, "rocco.asado_plate", 0.7);
@@ -236,12 +251,13 @@ function grilled(rocco, scene) {
 }
 
 function nextTortas(rocco, scene) {
-  if (scene.wrapUp || count(rocco, ["minecraft:wheat"]) <= 0) {
-    scene.dough = 0;
+  const wheat = count(rocco, ["minecraft:wheat"]);
+  // Si le sacaron trigo, la masa no puede ser mas de lo que queda.
+  scene.doughLeft = Math.min(scene.doughLeft, wheat);
+  if (scene.wrapUp || wheat <= 0) {
     go(rocco, scene, "tortas_end");
     return;
   }
-  scene.dough = 1;
   go(rocco, scene, scene.alternate ? "tortas_cycle_b" : "tortas_cycle_a");
   scene.alternate = !scene.alternate;
 }
@@ -266,20 +282,19 @@ export function tickCooking(rocco) {
       say(rocco, line(scene.made > 0 ? "asado_end" : "cook_stop"), "cheer");
     }
   } else {
-    if (cycle) {
-      const dough = t < 100 ? 1 : t < 200 ? 2 : 3;
-      if (dough !== scene.dough) {
-        scene.dough = dough;
-        updateBits(rocco, scene);
-      }
+    // Pellizca la masa: ahi se achica (si le dieron mas trigo, ahi crece).
+    if (cycle && t === TORTAS_GRAB_TICK) {
+      const wheat = count(rocco, ["minecraft:wheat"]);
+      scene.doughTotal = Math.max(scene.doughTotal, wheat);
+      scene.doughLeft = Math.max(0, wheat - 1);
+      updateBits(rocco, scene);
     }
     if (cycle && t === TORTAS_DONE_TICK) {
       if (take(rocco, ["minecraft:wheat"])) {
         addCooked(rocco, "rocco:torta_frita");
         scene.made++;
-        scene.bowl = Math.min(4, scene.bowl + 1);
+        scene.inBowl++;
       }
-      scene.dough = 0;
       updateBits(rocco, scene);
     }
     if (scene.step === "tortas_end" && t === END_LINE_TICK) {

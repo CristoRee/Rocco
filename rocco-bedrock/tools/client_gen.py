@@ -174,22 +174,19 @@ def body_visibility(kids, ranges, index):
         vis.show_when(b, in_range(ranges, "tortas"))
     for b in TRUCO_BONES:
         vis.show_when(b, in_range(ranges, "truco"))
-    bits = "q.property('rocco:bits')"
-
-    def field(shift, mask):
-        return "math.mod(math.floor(%s / %d), %d)" % (bits, 2 ** shift, mask + 1)
-
     for meat in range(1, 4):
         vis.show_when("meat_cook_" + MEATS[meat], "%s == %d" % (field(0, 3), meat))
         vis.show_when("raw_next_" + MEATS[meat], "%s == %d" % (field(2, 3), meat))
         for slot in range(4):
             vis.show_when("warm_%d_%s" % (slot + 1, MEATS[meat]), "%s == %d" % (field(4 + slot * 2, 3), meat))
-    for size in range(1, 4):
-        vis.show_when("dough_%d" % size, "%s == %d" % (field(12, 3), size))
+    # Una sola masa que se achica (la escala la pone held_item_animation); dough_2 y dough_3 ya no se usan.
+    vis.show_when("dough_1", "%s > 0" % field(*DOUGH_FIELD))
+    vis.show_when("dough_2", "0")
+    vis.show_when("dough_3", "0")
     for level in range(1, 5):
-        vis.show_when("bowl_fill_%d" % level, "%s >= %d" % (field(14, 7), level))
+        vis.show_when("bowl_fill_%d" % level, "%s >= %d" % (field(17, 7), level))
     for card in range(1, 4):
-        vis.show_when("card_fan_%d" % card, "%s >= %d" % (field(17, 3), card))
+        vis.show_when("card_fan_%d" % card, "%s >= %d" % (field(20, 3), card))
     # Con la coronita (casco de oro) se esconden las hojitas.
     crown = "q.property('rocco:armor_head') != %d" % (ARMOR_MATERIALS.index("gold") + 1)
     vis.show_when("head_leaves", crown)
@@ -198,6 +195,22 @@ def body_visibility(kids, ranges, index):
     vis.rules["magic_right"] = in_range(ranges, "enchant")
     vis.rules["magic_left"] = in_range(ranges, "enchant")
     return vis.as_list()
+
+
+# Los huesos que maneja el script, empaquetados en rocco:bits (igual que RoccoScene de Java).
+BITS = "q.property('rocco:bits')"
+# Lo que queda de la masa: 0 nada, de 1 (la ultima bolita) a 31 (entera).
+DOUGH_FIELD = (12, 31)
+
+
+def field(shift, mask):
+    return "math.mod(math.floor(%s / %d), %d)" % (BITS, 2 ** shift, mask + 1)
+
+
+def dough_scale():
+    """RoccoScene.doughScale de Java: entera en 1, la ultima bolita a 0,3."""
+    s = "(0.3 + 0.7 * %s / %d)" % (field(*DOUGH_FIELD), DOUGH_FIELD[1])
+    return [s, s, s]
 
 
 def gear_visibility(kids, keep):
@@ -558,6 +571,7 @@ def held_item_animation(index):
     bones = {"rocco_item": {"position": HELD_ITEM["position"], "rotation": HELD_ITEM["rotation"], "scale": scale},
              "rocco_tool": {"position": TOOL["position"], "rotation": TOOL["rotation"],
                             "scale": "v.hands_free ? %s : 0" % TOOL["scale"]}}
+    bones["dough_1"] = {"scale": dough_scale()}
     bones.update(upright_bones())
     bones.update(travel_bone())
     return {"format_version": "1.8.0", "animations": {"animation.rocco.held_item": {"loop": True, "bones": bones}}}

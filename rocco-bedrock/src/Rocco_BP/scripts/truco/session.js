@@ -229,7 +229,7 @@ function clearCards(s) {
 
 function updateFan(s) {
   const n = s.game.hands[ROCCO].length;
-  safe("abanico", () => s.rocco.setProperty("rocco:bits", (Math.max(0, Math.min(3, n)) & 3) << 17));
+  safe("abanico", () => s.rocco.setProperty("rocco:bits", (Math.max(0, Math.min(3, n)) & 3) << 20));
 }
 
 // ---------------------------------------------------------------- lo que pasa en la mesa

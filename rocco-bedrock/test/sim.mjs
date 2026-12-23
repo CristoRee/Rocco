@@ -102,7 +102,23 @@ check("libre despues del asado", rocco.events.lastIndexOf("rocco:free") > rocco.
 // ---------- tortas fritas (el trigo lo tenes vos)
 inv(p).addItem(new ItemStack("minecraft:wheat", 2));
 say(p, "haceme unas tortas fritas");
-await run(1300);
+// La masa (bits 12-16) solo cambia cuando agarra un pedazo, y siempre achica.
+const dough = () => Math.floor(rocco.getProperty("rocco:bits") / 4096) % 32;
+const doughSteps = [];
+let doughTicks = 0;
+await run(3);
+let lastDough = dough();
+check("tortas: la masa se ve desde el principio", lastDough > 0);
+for (let i = 0; i < 1300; i++) {
+  await run(1);
+  doughTicks++;
+  if (dough() !== lastDough) {
+    doughSteps.push({ from: lastDough, to: dough(), anim: rocco.getProperty("rocco:anim"), ticks: doughTicks });
+    lastDough = dough();
+  }
+}
+check("tortas: la masa achica dos veces, al agarrar cada pedazo", doughSteps.length === 2 && doughSteps.every((s) => s.to < s.from) && doughSteps[1].to === 0);
+check("tortas: entre un pedazo y otro la masa no cambia", doughSteps.length === 2 && doughSteps[1].ticks - doughSteps[0].ticks > 300);
 check("tortas fritas: 2", count(rocco, "rocco:torta_frita") === 2 && count(p, "minecraft:wheat") === 0);
 
 // ---------- mate compartido (con un mate propio del jugador, que no se tiene que perder)
