@@ -31,6 +31,8 @@ Changes since 1.6.0.
 - **"Parate"** ("stand up", also in English) now gets him up when he's sitting or asleep; before he only understood "levantate".
 - **"Dejemos el truco"** ("let's stop the truco"; also "terminemos", "cortemos", "basta de truco") ends the game. Before, it was read as "play truco" and, since you were already playing, nothing happened; the only way out was standing up from the chair.
 - **On horseback** you can see him now: he sat so low that the horse's neck and your body hid him from the side and the front. Now he sits a bit higher and further forward, on the withers. For the rider in first person he's drawn lower, so his head peeks out without blocking the way, and when the horse rears he hugs its neck instead of leaning back onto you.
+- **Tortas fritas:** the dough shrinks little by little, each time Rocco takes a piece, and is gone with the last one. Before, it never changed (with 6 wheat or more it always looked full). With little wheat it starts smaller.
+- **AI answers cut off mid-sentence** ("Hello, Yen"): when the model ran out of room to answer (the ones that reason, like Gemini 3, spend part of it thinking), Rocco said whatever it had written so far. Now he asks again with more room and says the whole answer; if it still doesn't fit, he says only the complete sentences.
 - **"Cociná la carne en el horno"** ("cook the meat in the furnace") started an asado. Now he uses the furnace, as you asked.
 - **When he finished looking after the house** with nothing left to put away, he said there was no chest. Not anymore.
 
@@ -69,5 +71,7 @@ Cambios desde la 1.6.0.
 - **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate".
 - **"Dejemos el truco"** (o "terminemos", "cortemos", "basta de truco") deja la partida. Antes lo tomaba como "jugar al truco" y, como ya estaban jugando, no hacía nada; la única forma de dejarla era levantarse de la silla.
 - **A caballo** se lo ve: iba sentado tan abajo que de costado y de frente lo tapaban el cuello del caballo y tu cuerpo. Ahora va un poco más alto y adelante, sobre la cruz. Al que lo monta en primera persona se le dibuja más abajo, para que le asome la cabeza sin taparle el camino, y en el salto se abraza al cuello en vez de echarse encima tuyo.
+- **Las tortas fritas:** la masa se achica de a poco, cada vez que Rocco agarra un pedazo, y se termina con el último. Antes no cambiaba (con 6 de trigo o más quedaba siempre grande). Con poco trigo arranca más chica.
+- **Respuestas de la IA cortadas a mitad de frase** ("Hola, Yen"): si el modelo se quedaba sin lugar para contestar (los que razonan, como los Gemini 3, gastan parte pensando), Rocco decía lo que alcanzó a escribir. Ahora le vuelve a preguntar con más lugar y dice la respuesta entera; si igual no alcanza, dice solo las frases completas.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.

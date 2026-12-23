@@ -24,6 +24,10 @@ public final class GeminiClient
     // "gemini-3.8-flash" -> grupo 1 = 3, grupo 2 = 8. El decimal es opcional (gemini-3-flash).
     private static final Pattern MODEL_VERSION = Pattern.compile("gemini-(\\d+)(?:\\.(\\d+))?");
 
+    // Si se queda sin tokens a mitad de la respuesta, se reintenta con este tope.
+    private static final int MAX_TOKENS_CEILING = 2048;
+    private static final int MAX_ADAPTATIONS = 4;
+
     // Nivel de razonamiento que cada modelo acepto en esta sesion (ver raiseThinkingLevel).
     private static final Map<String, RoccoCommonConfig.ThinkingLevel> LEARNED_THINKING_LEVEL =
             new ConcurrentHashMap<>();
@@ -37,10 +41,19 @@ public final class GeminiClient
     public static ChatReply chat(String apiKey, String model, String systemPrompt, List<ChatTurn> history,
                                  String question) throws IOException
     {
+        // Los 3.x razonan antes de escribir y eso sale del mismo tope: se les da el doble de entrada.
+        int configured = RoccoCommonConfig.AI_MAX_OUTPUT_TOKENS.get();
+        int tokens = majorVersion(model) >= 3 ? Math.min(MAX_TOKENS_CEILING, configured * 2) : configured;
+        return chat(apiKey, model, systemPrompt, history, question, tokens, 0).keepWholeSentences();
+    }
+
+    private static ChatReply chat(String apiKey, String model, String systemPrompt, List<ChatTurn> history,
+                                  String question, int maxTokens, int depth) throws IOException
+    {
         String url = AiProvider.GEMINI.baseUrl() + "/models/"
                 + URLEncoder.encode(model, StandardCharsets.UTF_8) + ":generateContent";
 
-        JsonObject body = buildBody(model, systemPrompt, history, question);
+        JsonObject body = buildBody(model, systemPrompt, history, question, maxTokens);
         if (RoccoCommonConfig.LOG_REQUEST_BODIES.get())
         {
             RoccoMod.LOGGER.info("[Rocco] Gemini peticion: {}", body);
@@ -57,13 +70,23 @@ public final class GeminiClient
             // Se sube un nivel y se reintenta; queda recordado por modelo. Como mucho 3 veces.
             if (response.status() == 400 && majorVersion(model) >= 3 && raiseThinkingLevel(model, detail))
             {
-                return chat(apiKey, model, systemPrompt, history, question);
+                return chat(apiKey, model, systemPrompt, history, question, maxTokens, depth);
             }
 
             return classifyError(response.status(), detail, model);
         }
 
-        return parse(response.body(), model);
+        ChatReply reply = parse(response.body(), model);
+
+        // Se quedo sin tokens (pensando o escribiendo): se reintenta una vez con el tope alto, asi no
+        // se suma mas que una consulta de demora. Antes se mostraba lo que alcanzo a escribir,
+        // cortado a mitad de palabra.
+        if (reply.failure() == ChatReply.Failure.TRUNCATED && depth < MAX_ADAPTATIONS && maxTokens < MAX_TOKENS_CEILING)
+        {
+            RoccoMod.LOGGER.info("[Rocco] Gemini ({}) se quedo sin tokens con {}; reintento con {}.", model, maxTokens, MAX_TOKENS_CEILING);
+            return chat(apiKey, model, systemPrompt, history, question, MAX_TOKENS_CEILING, depth + 1);
+        }
+        return reply;
     }
 
     // Sirve para charlar (gemini o gemma de texto). Para elegirlo a mano: el automatico no usa gemma.
@@ -193,7 +216,7 @@ public final class GeminiClient
         return false;
     }
 
-    static JsonObject buildBody(String model, String systemPrompt, List<ChatTurn> history, String question)
+    static JsonObject buildBody(String model, String systemPrompt, List<ChatTurn> history, String question, int maxTokens)
     {
         JsonObject body = new JsonObject();
 
@@ -208,7 +231,7 @@ public final class GeminiClient
         body.add("contents", contents);
 
         JsonObject generation = new JsonObject();
-        generation.addProperty("maxOutputTokens", RoccoCommonConfig.AI_MAX_OUTPUT_TOKENS.get());
+        generation.addProperty("maxOutputTokens", maxTokens);
 
         int major = majorVersion(model);
 
@@ -327,6 +350,11 @@ public final class GeminiClient
         }
 
         String result = text.toString().trim();
+        if (!result.isEmpty() && reason.equals("MAX_TOKENS"))
+        {
+            return ChatReply.cutShort(result, "Gemini se quedo sin tokens a mitad de la respuesta (finishReason "
+                    + "MAX_TOKENS). Sube maxOutputTokens en la config, seccion ai.", provider, model);
+        }
         if (!result.isEmpty())
         {
             return ChatReply.success(result, provider, model);

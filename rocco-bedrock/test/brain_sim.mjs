@@ -164,6 +164,27 @@ export default async function brain({ p, rocco, overworld, run, inv, check, log,
   const sent = JSON.parse(requests.at(-1).body);
   check("le llega el pedido entero", sent.messages[0].content.length > 20000 && !sent.messages[0].content.includes("{{") && sent.messages.at(-1).content.includes("vivir en un server"));
   check("y Rocco contesta", lastRocco().includes("Desde el server tambien charlo.") && !lastRocco().includes("[warm]"));
+
+  // Cortada por el tope de tokens: pide de nuevo con mas; si se corta siempre, solo las frases enteras.
+  const full = "@happy Primera frase entera. Segunda frase que se corta en la mitad.";
+  let cutAlways = false;
+  globalThis.fakeHttp = async (r) => {
+    requests.push(r);
+    if (r.uri.endsWith("/models")) return { status: 200, body: JSON.stringify({ data: [{ id: "llama-3.3-70b-versatile" }] }) };
+    const cut = cutAlways || JSON.parse(r.body).max_tokens < 1000;
+    return { status: 200, body: JSON.stringify({ choices: [{ message: { content: cut ? full.slice(0, 50) : full }, finish_reason: cut ? "length" : "stop" }] }) };
+  };
+  await run(20 * 10);
+  let asked = requests.length;
+  world.beforeEvents.chatSend.fire({ sender: p, message: "rocco, contame algo largo" });
+  for (let i = 0; i < 20; i++) await run(1);
+  check("cortada: reintenta con mas tokens", requests.length - asked === 2 && JSON.parse(requests.at(-1).body).max_tokens === 1600);
+  check("y dice la respuesta entera", lastRocco().endsWith("Segunda frase que se corta en la mitad."));
+  cutAlways = true;
+  await run(20 * 10);
+  world.beforeEvents.chatSend.fire({ sender: p, message: "rocco, y algo mas?" });
+  for (let i = 0; i < 20; i++) await run(1);
+  check("cortada siempre: solo las frases enteras", lastRocco().endsWith("Primera frase entera."));
   await run(20 * 95);
   inv(p).setItem(0, new ItemStack("minecraft:stick", 1));
 }

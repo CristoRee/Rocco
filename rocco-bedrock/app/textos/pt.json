@@ -117,6 +117,7 @@
   "tu servicio de voz": "seu serviço de voz",
   "voz e IA": "voz e IA",
   "{0} devolvió una respuesta vacía.": "{0} devolveu uma resposta vazia.",
+  "{0} se quedó sin tokens a mitad de la respuesta.": "{0} ficou sem tokens no meio da resposta.",
   "{0} falló de su lado (HTTP {1}).": "{0} falhou do lado dele (HTTP {1}).",
   "{0} mandó un audio que no pude leer.": "{0} mandou um áudio que não consegui ler.",
   "{0} no devolvió ninguna respuesta.": "{0} não devolveu nenhuma resposta.",

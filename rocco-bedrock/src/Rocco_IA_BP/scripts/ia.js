@@ -70,7 +70,36 @@ async function chooseModel(p, secret) {
   return autoModel || "llama-3.3-70b-versatile";
 }
 
+// El tope de la respuesta. Si se corta (los modelos que razonan lo gastan pensando), se pide una vez mas con el
+// tope alto; si igual se corta, se queda con las frases enteras (como en Java).
+const MAX_TOKENS = 400;
+const MAX_TOKENS_CUT = { gemini: 2048, other: 1600 };
+
+/** "gemini-3.5-flash" -> 305; lo que no es gemini (gemma, por ejemplo) -> -1. */
+function geminiVersion(model) {
+  const m = /gemini-(\d+)(?:\.(\d+))?/.exec(model);
+  return m ? Number(m[1]) * 100 + Number(m[2] ?? 0) : -1;
+}
+
+/** Hasta el ultimo punto, signo de exclamacion o de pregunta que cierra una frase. "" si no termino ninguna. */
+function wholeSentences(text) {
+  let end = -1;
+  for (const m of text.matchAll(/[.!?…]+["'”»)]*(?=\s|$)/g)) end = m.index + m[0].length;
+  return end < 8 ? "" : text.slice(0, end).trim();
+}
+
 async function ask(req) {
+  const first = await askOnce(req, 0);
+  if (!first.cut) return first.text;
+  const p = provider();
+  const again = await askOnce(req, p.id === "gemini" ? MAX_TOKENS_CUT.gemini : MAX_TOKENS_CUT.other);
+  if (!again.cut) return again.text;
+  const whole = wholeSentences(again.text);
+  if (!whole) throw new Error("se quedo sin tokens a mitad de la respuesta");
+  return whole;
+}
+
+async function askOnce(req, tokens) {
   const p = provider();
   const secret = key();
   if (!secret && p.id !== "propio") throw new Error("falta la clave (config/.../secrets.json, \"clave\")");
@@ -80,10 +109,16 @@ async function ask(req) {
     request = new HttpRequest(p.url + "/models/" + encodeURIComponent(p.model) + ":generateContent");
     request.method = HttpRequestMethod.Post;
     request.headers = [new HttpHeader("Content-Type", "application/json"), new HttpHeader("x-goog-api-key", secret ?? "")];
+    const version = geminiVersion(p.model);
+    // Los 3.x razonan (poco, para contestar rapido) y eso sale del tope: arrancan con el doble. Los 2.5 no razonan.
+    const generationConfig = version >= 300
+      ? { maxOutputTokens: tokens || MAX_TOKENS * 2, thinkingConfig: { thinkingLevel: "low" } }
+      : { temperature: 0.9, maxOutputTokens: tokens || MAX_TOKENS };
+    if (version >= 205 && version < 300) generationConfig.thinkingConfig = { thinkingBudget: 0 };
     request.body = JSON.stringify({
       systemInstruction: { parts: [{ text: prompt }] },
       contents: [...req.charla.map(([who, text]) => ({ role: who === "j" ? "user" : "model", parts: [{ text }] })), { role: "user", parts: [{ text: req.pregunta }] }],
-      generationConfig: { temperature: 0.9, maxOutputTokens: 400 },
+      generationConfig,
     });
   } else {
     // La clave de estos proveedores se guarda completa como "Bearer ..." (el servidor no deja
@@ -98,18 +133,23 @@ async function ask(req) {
       model,
       messages: [{ role: "system", content: prompt }, ...req.charla.map(([who, text]) => ({ role: who === "j" ? "user" : "assistant", content: text })), { role: "user", content: req.pregunta }],
       temperature: 0.9,
-      max_tokens: 400,
+      max_tokens: tokens || MAX_TOKENS,
     });
   }
   request.timeout = TIMEOUT_SECONDS;
   const res = await http.request(request);
   if (res.status < 200 || res.status >= 300) throw new Error("HTTP " + res.status + " " + String(res.body).slice(0, 160));
   const data = JSON.parse(res.body);
-  const text = p.id === "gemini"
-    ? (data.candidates?.[0]?.content?.parts ?? []).map((x) => x.text || "").join("")
-    : data.choices?.[0]?.message?.content ?? "";
-  if (!text.trim()) throw new Error("respuesta vacia");
-  return text;
+  // Lo que piensa no es lo que dice: fuera las partes de razonamiento y los <think> cerrados.
+  const raw = p.id === "gemini"
+    ? (data.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text || "").join("")
+    : String(data.choices?.[0]?.message?.content ?? "");
+  const text = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const finish = p.id === "gemini" ? data.candidates?.[0]?.finishReason : data.choices?.[0]?.finish_reason;
+  // Cortada por el tope: un razonamiento sin cerrar no sirve; lo demas, por si hay que conformarse.
+  if (finish === "MAX_TOKENS" || finish === "length") return { cut: true, text: /<think>/i.test(text) ? "" : text };
+  if (!text) throw new Error("respuesta vacia");
+  return { cut: false, text };
 }
 
 // ---------------------------------------------------------------- los eventos

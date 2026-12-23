@@ -51,7 +51,7 @@ public final class OpenAiCompatClient
                                  String question) throws IOException
     {
         return chat(provider, model, systemPrompt, history, question,
-                RoccoCommonConfig.AI_MAX_OUTPUT_TOKENS.get(), 0);
+                RoccoCommonConfig.AI_MAX_OUTPUT_TOKENS.get(), 0).keepWholeSentences();
     }
 
     private static ChatReply chat(AiProvider provider, String model, String systemPrompt, List<ChatTurn> history,
@@ -268,16 +268,19 @@ public final class OpenAiCompatClient
         }
 
         text = THINK_BLOCK.matcher(text).replaceAll("").trim();
+        // Cortada por el tope: un razonamiento sin cerrar no es respuesta, y lo demas se guarda por
+        // si al final hay que conformarse con las frases enteras.
+        if (finish.equals("length"))
+        {
+            String partial = text.toLowerCase(Locale.ROOT).contains("<think>") ? "" : text;
+            return ChatReply.cutShort(partial.isEmpty() ? null : partial, label + " se quedo sin tokens antes de "
+                    + "terminar la respuesta. Sube maxOutputTokens en Mods > Rocco > Config, seccion ai.", label, model);
+        }
         if (!text.isEmpty())
         {
             return ChatReply.success(text, label, model);
         }
 
-        if (finish.equals("length"))
-        {
-            return ChatReply.fail(ChatReply.Failure.TRUNCATED, label + " se quedo sin tokens antes de "
-                    + "escribir la respuesta. Sube maxOutputTokens en Mods > Rocco > Config, seccion ai.", label, model);
-        }
         if (finish.equals("content_filter"))
         {
             return ChatReply.fail(ChatReply.Failure.BLOCKED, "el filtro de " + label + " bloqueo la respuesta.",

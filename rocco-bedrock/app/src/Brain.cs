@@ -18,8 +18,26 @@ namespace Rocco
         public Failure Failure;
         public string Error = "";
         public bool Ok { get { return Failure == Failure.None; } }
+        /// <summary>Lo que alcanzó a escribir antes de quedarse sin tokens (solo con Failure.Truncated).</summary>
+        public string Partial;
         public static ChatReply Good(string text) { return new ChatReply { Text = text }; }
         public static ChatReply Bad(Failure failure, string error) { return new ChatReply { Failure = failure, Error = Settings.Redact(error) }; }
+        public static ChatReply Cut(string partial, string error)
+        {
+            var reply = Bad(Failure.Truncated, error);
+            reply.Partial = partial;
+            return reply;
+        }
+
+        /// <summary>Si vino cortada, se queda con las frases enteras que alcanzó a escribir (como ChatReply de Java).
+        /// Si no terminó ni una, sigue siendo una falla y contesta otra IA o las frases propias.</summary>
+        public ChatReply KeepWholeSentences()
+        {
+            if (Failure != Failure.Truncated || string.IsNullOrEmpty(Partial)) return this;
+            int end = -1;
+            foreach (Match m in Regex.Matches(Partial, "[.!?…]+[\"'”»)]*(?=\\s|$)")) end = m.Index + m.Length;
+            return end < 8 ? Bad(Failure, Error) : Good(Partial.Substring(0, end).Trim());
+        }
     }
 
     public sealed class ChatAsk
@@ -71,6 +89,8 @@ namespace Rocco
         private const int SlowTimeoutMs = 60000;
         private const int MaxTokens = 400;
         private const int MaxTokensCeiling = 1600;
+        // Gemini no cuenta lo pedido contra un cupo por minuto: si se corta, se reintenta una sola vez con esto.
+        private const int GeminiTokensCeiling = 2048;
 
         private static readonly Dictionary<string, DateTime> Paused = new Dictionary<string, DateTime>();
         private static readonly object Lock = new object();
@@ -206,9 +226,10 @@ namespace Rocco
             try
             {
                 int timeout = ask.Hurry && p.Online ? ChatTimeoutMs : SlowTimeoutMs;
-                return p.Id == "gemini"
-                    ? await Gemini(p, model, ask, timeout, 0).ConfigureAwait(false)
+                ChatReply reply = p.Id == "gemini"
+                    ? await Gemini(p, model, ask, timeout, 0, 0).ConfigureAwait(false)
                     : await Compatible(p, model, ask, ask.History, MaxTokens, timeout, 0).ConfigureAwait(false);
+                return reply.KeepWholeSentences();
             }
             catch (Exception e) { return ChatReply.Bad(Failure.Network, Web.Why(e, p.Label)); }
         }
@@ -351,19 +372,19 @@ namespace Rocco
             return map;
         }
 
-        private static async Task<ChatReply> Gemini(Provider p, string model, ChatAsk ask, int timeout, int depth)
+        private static async Task<ChatReply> Gemini(Provider p, string model, ChatAsk ask, int timeout, int depth, int tokens)
         {
             var contents = ask.History.Select(t => Content(t[0] == "j" ? "user" : "model", t[1])).ToList();
             contents.Add(Content("user", ask.Question));
-            var generation = Json.Obj("maxOutputTokens", MaxTokens);
             double version = Version(model);
+            // Los 3.x razonan antes de escribir y eso sale del mismo tope: arrancan con el doble.
+            if (tokens <= 0) tokens = version >= 300 ? MaxTokens * 2 : MaxTokens;
+            var generation = Json.Obj("maxOutputTokens", tokens);
             int level;
             lock (Lock) if (!LearnedLevel.TryGetValue(model, out level)) level = 1;
             if (version >= 300)
             {
                 generation["thinkingConfig"] = Json.Obj("thinkingLevel", Levels[level]);
-                // El razonamiento cuenta en el tope.
-                generation["maxOutputTokens"] = MaxTokens * 2;
             }
             else
             {
@@ -382,7 +403,7 @@ namespace Rocco
                 if (reply.Status == 400 && version >= 300 && depth < 3 && level < 3 && Regex.IsMatch(detail, "(?i)thinking level.*not supported"))
                 {
                     lock (Lock) LearnedLevel[model] = level + 1;
-                    return await Gemini(p, model, ask, timeout, depth + 1).ConfigureAwait(false);
+                    return await Gemini(p, model, ask, timeout, depth + 1, tokens).ConfigureAwait(false);
                 }
                 return Classify(p, model, reply.Status, detail);
             }
@@ -393,10 +414,16 @@ namespace Rocco
                     : ChatReply.Bad(Failure.Unreadable, Tr.T("{0} no devolvió ninguna respuesta.", p.Label));
             string text = string.Concat(Json.List(root, "candidates.0.content.parts").Cast<object>().Where(x => !Json.Flag(x, "thought")).Select(x => Json.Str(x, "text"))).Trim();
             text = Clean(text);
-            if (text != "") return ChatReply.Good(text);
             string reason = Json.Str(root, "candidates.0.finishReason");
+            // Se quedó sin tokens (pensando o escribiendo): una vez más con el tope alto. Antes se mostraba
+            // lo que alcanzó a escribir, cortado a mitad de palabra.
+            if (reason == "MAX_TOKENS" && depth < 4 && tokens < GeminiTokensCeiling)
+                return await Gemini(p, model, ask, timeout, depth + 1, GeminiTokensCeiling).ConfigureAwait(false);
+            if (reason == "MAX_TOKENS")
+                return ChatReply.Cut(text, Tr.T("{0} se quedó sin tokens a mitad de la respuesta.", p.Label));
+            if (text != "") return ChatReply.Good(text);
             if (reason == "SAFETY" || reason == "PROHIBITED_CONTENT") return ChatReply.Bad(Failure.Blocked, Tr.T("El filtro de {0} bloqueó la respuesta.", p.Label));
-            return ChatReply.Bad(reason == "MAX_TOKENS" ? Failure.Truncated : Failure.Unreadable, Tr.T("{0} devolvió una respuesta vacía.", p.Label));
+            return ChatReply.Bad(Failure.Unreadable, Tr.T("{0} devolvió una respuesta vacía.", p.Label));
         }
 
         private static string Clean(string text) { return Regex.Replace(text, "(?is)<think>.*?</think>", "").Trim(); }
@@ -461,12 +488,17 @@ namespace Rocco
             object content = Json.Get(root, "choices.0.message.content");
             var parts = content as IList;
             string text = Clean(parts == null ? Convert.ToString(content) : string.Concat(parts.Cast<object>().Select(x => Json.Str(x, "text"))));
-            if (text != "") return ChatReply.Good(text);
             string finish = Json.Str(root, "choices.0.finish_reason");
+            // Cortada por el tope (también con algo escrito): se le da el doble una o dos veces.
             if (finish == "length" && depth < 4 && tokens < MaxTokensCeiling)
                 return await Compatible(p, model, ask, history, Math.Min(MaxTokensCeiling, tokens * 2), timeout, depth + 1).ConfigureAwait(false);
+            // Un razonamiento sin cerrar no es respuesta.
+            if (finish == "length")
+                return ChatReply.Cut(text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase) >= 0 ? "" : text,
+                    Tr.T("{0} se quedó sin tokens a mitad de la respuesta.", p.Label));
+            if (text != "") return ChatReply.Good(text);
             if (finish == "content_filter") return ChatReply.Bad(Failure.Blocked, Tr.T("El filtro de {0} bloqueó la respuesta.", p.Label));
-            return ChatReply.Bad(finish == "length" ? Failure.Truncated : Failure.Unreadable, Tr.T("{0} devolvió una respuesta vacía.", p.Label));
+            return ChatReply.Bad(Failure.Unreadable, Tr.T("{0} devolvió una respuesta vacía.", p.Label));
         }
 
         private static bool Adapt(string key, string low, HashSet<string> dropped)
