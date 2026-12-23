@@ -121,9 +121,10 @@ export function startAsado(rocco, player) {
   }
   clearTable(rocco);
   comeNear(rocco, player);
-  const scene = { kind: "asado", cook: player ? player.id : null, grilling: 0, following: 0, ready: [], coalLeft: 0, alternate: false, wrapUp: false, made: 0 };
+  const scene = { kind: "asado", cook: player ? player.id : null, yaw: yawTo(rocco, player), grilling: 0, following: 0, ready: [], coalLeft: 0, alternate: false, wrapUp: false, made: 0 };
   r.scene = scene;
   rocco.triggerEvent("rocco:busy");
+  holdFacing(rocco, scene, true);
   go(rocco, scene, "asado_start");
   say(rocco, line("asado_start"), "happy");
 }
@@ -138,12 +139,28 @@ export function startTortas(rocco, player) {
   clearTable(rocco);
   comeNear(rocco, player);
   const wheat = count(rocco, ["minecraft:wheat"]);
-  const scene = { kind: "tortas", cook: player ? player.id : null, doughTotal: wheat, doughLeft: wheat, inBowl: 0, alternate: false, wrapUp: false, made: 0 };
+  const scene = { kind: "tortas", cook: player ? player.id : null, yaw: yawTo(rocco, player), doughTotal: wheat, doughLeft: wheat, inBowl: 0, alternate: false, wrapUp: false, made: 0 };
   r.scene = scene;
   rocco.triggerEvent("rocco:busy");
+  holdFacing(rocco, scene, true);
   setData(rocco, "mate_out", true);
   go(rocco, scene, "tortas_start");
   say(rocco, line("tortas_start"), "happy");
+}
+
+/** Mirando al que le pidio la comida, asi ve todo de frente (como RoccoCooking.begin de Java). */
+function yawTo(rocco, player) {
+  const l = rocco.location;
+  const dx = player && player.isValid ? player.location.x - l.x : 0;
+  const dz = player && player.isValid ? player.location.z - l.z : 0;
+  return dx * dx + dz * dz < 0.01 ? rocco.getRotation().y : (Math.atan2(-dx, dz) * 180) / Math.PI;
+}
+
+/** Se queda plantado mirando para ahi toda la escena (holdStill de Java). Con teleport y no con setRotation:
+ * setRotation gira solo la cabeza y el cuerpo, quieto, no la sigue (cocinaba de espaldas o de costado). */
+function holdFacing(rocco, scene, always = false) {
+  const off = Math.abs((((rocco.getRotation().y - scene.yaw) % 360) + 540) % 360 - 180);
+  if (always || off > 1) safe("girar", () => rocco.teleport(rocco.location, { rotation: { x: 0, y: scene.yaw } }));
 }
 
 function setData(rocco, key, value) {
@@ -266,6 +283,7 @@ export function tickCooking(rocco) {
   const scene = cooking(rocco);
   if (!scene) return;
   const t = now() - scene.stepStart;
+  holdFacing(rocco, scene);
   // El que pidio se fue lejisimo: guarda todo tranquilo.
   const o = owner(rocco);
   if (!scene.wrapUp && (!o || o.dimension.id !== rocco.dimension.id || dist2(o.location, rocco.location) > MAX_DISTANCE * MAX_DISTANCE)) {

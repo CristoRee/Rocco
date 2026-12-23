@@ -120,9 +120,12 @@ def rocco_entity():
             },
         },
         # En una escena (asado, tortas, truco, mate): ni camina ni lo empujan.
+        # Quieto, el cuerpo no acompaña a la cabeza: sin esto, al girarlo para que te mire (cocinando, cebando)
+        # quedaba de costado o de espaldas.
         "rocco:busy": {
             "minecraft:movement": {"value": 0.0},
             "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+            "minecraft:body_rotation_always_follows_head": {},
         },
         "rocco:not_busy": {},
         # La vida de Java (20). Va en un grupo que se agrega una sola vez y no se saca nunca: los Rocco
