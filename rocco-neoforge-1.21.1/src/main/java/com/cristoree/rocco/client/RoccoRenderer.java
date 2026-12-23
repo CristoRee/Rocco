@@ -383,18 +383,27 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity>
             poseStack.translate(0.0F, -center, 0.0F);
         }
         // En el caballo parado de manos se echa para atras: poco, abrazado al cuello, porque si no su
-        // cabeza queda adentro de la del jugador. Para el que lo monta en primera persona se acuesta
-        // sobre el lomo: si no, le taparia toda la vista durante el salto.
+        // cabeza queda adentro de la del jugador. Va sentado alto para que se lo vea desde afuera; al que
+        // lo monta en primera persona se le dibuja mas abajo, asi le asoma la cabeza sin taparle el
+        // camino, y en el salto se agacha y se abraza al cuello para no meterse en la vista.
         float stand = animatable.horseStand(partialTick);
+        boolean rider = animatable.getVehicle() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse
+                && riderLooksOverHim(animatable);
+        if (rider)
+        {
+            poseStack.translate(0.0F, -(HORSE_DUCK_FOR_RIDER + stand * HORSE_DUCK_IN_JUMP), 0.0F);
+        }
         if (stand > 0.0F)
         {
-            float lean = riderLooksOverHim(animatable) ? HORSE_LEAN_FOR_RIDER : HORSE_LEAN;
+            float lean = rider ? HORSE_LEAN_FOR_RIDER : HORSE_LEAN;
             poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(stand * lean));
         }
     }
 
     private static final float HORSE_LEAN = 10.0F;
-    private static final float HORSE_LEAN_FOR_RIDER = 50.0F;
+    private static final float HORSE_LEAN_FOR_RIDER = -45.0F;
+    private static final float HORSE_DUCK_FOR_RIDER = 0.2F;
+    private static final float HORSE_DUCK_IN_JUMP = 0.35F;
 
     private static boolean riderLooksOverHim(RoccoEntity rocco)
     {

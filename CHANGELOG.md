@@ -31,6 +31,7 @@
 - **El termo en la mano:** cuando ceba o toma mate, el termo le quedaba un poco atrás, atravesándole el brazo. Ahora lo agarra de la manija, adelante.
 - **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate". Con IA también lo hace al toque, sin preguntarle.
 - **"Dejemos el truco"** (o "terminemos", "cortemos", "basta de truco") deja la partida. Antes lo tomaba como "jugar al truco" y, como ya estaban jugando, no hacía nada; la única forma de dejarla era levantarse de la silla.
+- **A caballo** se lo ve: iba sentado tan abajo que de costado y de frente lo tapaban el cuello del caballo y tu cuerpo. Ahora va un poco más alto y adelante, sobre la cruz. Al que lo monta en primera persona se le dibuja más abajo, para que le asome la cabeza sin taparle el camino, y en el salto se abraza al cuello en vez de echarse encima tuyo.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.
 

@@ -1677,12 +1677,14 @@ public class RoccoEntity extends PathfinderMob implements GeoEntity, MenuProvide
     }
 
     private static final double HORSE_SEAT_HEIGHT = 1.6D * 0.75D;
-    // El asiento es 0.406 adelante y 1.375 arriba del caballo. El lomo gira alrededor de las ancas:
+    // El asiento es 0.706 adelante y 1.725 arriba del caballo: sobre la cruz, delante del jugador y
+    // un poco alto, para que se lo vea de costado y de frente (mas abajo lo tapan el cuello del
+    // caballo y el cuerpo del jugador). El lomo gira alrededor de las ancas:
     // el punto (0, 11, 5) del modelo del juego, que se dibuja a escala 1.1.
     private static final double HORSE_HIP_FORWARD = -5.0D / 16.0D * 1.1D;
     private static final double HORSE_HIP_UP = 13.0D / 16.0D * 1.1D;
-    private static final double HORSE_SEAT_FROM_HIP_FORWARD = 0.406D - HORSE_HIP_FORWARD;
-    private static final double HORSE_SEAT_FROM_HIP_UP = 1.375D - HORSE_HIP_UP;
+    private static final double HORSE_SEAT_FROM_HIP_FORWARD = 0.706D - HORSE_HIP_FORWARD;
+    private static final double HORSE_SEAT_FROM_HIP_UP = 1.725D - HORSE_HIP_UP;
     private static final float HORSE_REAR_DEGREES = 45.0F;
     private static final double HORSE_SEAT_SLIDE = 0.15D;
 

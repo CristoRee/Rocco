@@ -71,6 +71,7 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
         float tiltPitch;
         float center;
         float horseLean;
+        float horseDuck;
         float modelScale = 1.0F;
         List<RoccoGearLayer.Pass> gear = List.of();
         @Nullable
@@ -85,7 +86,9 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
 
     private static final float MAX_HEAD_YAW = 35.0F;
     private static final float HORSE_LEAN = 10.0F;
-    private static final float HORSE_LEAN_FOR_RIDER = 50.0F;
+    private static final float HORSE_LEAN_FOR_RIDER = -45.0F;
+    private static final float HORSE_DUCK_FOR_RIDER = 0.2F;
+    private static final float HORSE_DUCK_IN_JUMP = 0.35F;
 
     // Los demas objetos (herramientas, comida, lo que te da): el mismo giro del jugador, del tamaño de su patita.
     private static final float[] ITEM_POSE = {-90.0F, 180.0F, 0.0F, -1.0F, 2.5F, 0.0F, 0.6F, 0.0F, 0.5F, 0.0F, 0.0F};
@@ -176,7 +179,13 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
         state.tiltPitch = Mth.lerp(partialTick, rocco.xRotO, rocco.getXRot());
         state.center = rocco.getBbHeight() * 0.5F;
         float stand = rocco.horseStand(partialTick);
-        state.horseLean = stand > 0.0F ? stand * (riderLooksOverHim(rocco) ? HORSE_LEAN_FOR_RIDER : HORSE_LEAN) : 0.0F;
+        // Va sentado alto para que se lo vea desde afuera; al que lo monta en primera persona se le
+        // dibuja mas abajo, asi le asoma la cabeza sin taparle el camino, y en el salto se agacha y se
+        // abraza al cuello para no meterse en la vista.
+        boolean rider = rocco.getVehicle() instanceof net.minecraft.world.entity.animal.equine.AbstractHorse
+                && riderLooksOverHim(rocco);
+        state.horseLean = stand * (rider ? HORSE_LEAN_FOR_RIDER : HORSE_LEAN);
+        state.horseDuck = rider ? HORSE_DUCK_FOR_RIDER + stand * HORSE_DUCK_IN_JUMP : 0.0F;
         state.modelScale = RoccoClientConfig.MODEL_SCALE.get().floatValue();
         state.bodyYaw = Mth.lerp(partialTick, rocco.yBodyRotO, rocco.yBodyRot);
 
@@ -366,7 +375,7 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
 
     // Volando, las animaciones ya lo acuestan; ademas se inclina con el jugador (gira alrededor del
     // centro del modelo para que no se despegue del lugar). En el caballo parado de manos se echa
-    // para atras: poco, abrazado al cuello; para el que lo monta en primera persona se acuesta.
+    // para atras: poco, abrazado al cuello; para el que lo monta en primera persona se agacha.
     @Override
     protected void applyRotations(RenderPassInfo<State> info, PoseStack poseStack, float nativeScale)
     {
@@ -378,7 +387,11 @@ public class RoccoRenderer extends GeoEntityRenderer<RoccoEntity, RoccoRenderer.
             poseStack.rotate(com.mojang.math.Axis.XP.rotationDegrees(-state.tiltPitch));
             poseStack.translate(0.0F, -state.center, 0.0F);
         }
-        if (state.horseLean > 0.0F)
+        if (state.horseDuck > 0.0F)
+        {
+            poseStack.translate(0.0F, -state.horseDuck, 0.0F);
+        }
+        if (state.horseLean != 0.0F)
         {
             poseStack.rotate(com.mojang.math.Axis.XP.rotationDegrees(state.horseLean));
         }

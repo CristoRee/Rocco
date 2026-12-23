@@ -30,6 +30,7 @@ Changes since 1.6.0.
 - **The thermos in his hand:** when pouring or drinking mate, it sat a bit behind him, going through his arm. Now he holds it by the handle, in front.
 - **"Parate"** ("stand up", also in English) now gets him up when he's sitting or asleep; before he only understood "levantate".
 - **"Dejemos el truco"** ("let's stop the truco"; also "terminemos", "cortemos", "basta de truco") ends the game. Before, it was read as "play truco" and, since you were already playing, nothing happened; the only way out was standing up from the chair.
+- **On horseback** you can see him now: he sat so low that the horse's neck and your body hid him from the side and the front. Now he sits a bit higher and further forward, on the withers. For the rider in first person he's drawn lower, so his head peeks out without blocking the way, and when the horse rears he hugs its neck instead of leaning back onto you.
 - **"Cociná la carne en el horno"** ("cook the meat in the furnace") started an asado. Now he uses the furnace, as you asked.
 - **When he finished looking after the house** with nothing left to put away, he said there was no chest. Not anymore.
 
@@ -67,5 +68,6 @@ Cambios desde la 1.6.0.
 - **El termo en la mano:** cuando ceba o toma mate, le quedaba un poco atrás, atravesándole el brazo. Ahora lo agarra de la manija, adelante.
 - **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate".
 - **"Dejemos el truco"** (o "terminemos", "cortemos", "basta de truco") deja la partida. Antes lo tomaba como "jugar al truco" y, como ya estaban jugando, no hacía nada; la única forma de dejarla era levantarse de la silla.
+- **A caballo** se lo ve: iba sentado tan abajo que de costado y de frente lo tapaban el cuello del caballo y tu cuerpo. Ahora va un poco más alto y adelante, sobre la cruz. Al que lo monta en primera persona se le dibuja más abajo, para que le asome la cabeza sin taparle el camino, y en el salto se abraza al cuello en vez de echarse encima tuyo.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.
