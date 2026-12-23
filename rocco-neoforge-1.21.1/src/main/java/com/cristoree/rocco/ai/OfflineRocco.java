@@ -31,6 +31,8 @@ public final class OfflineRocco
             + "|\\b(cocina\\w*|asa|asar|asame|asanos|haceme|hace) (una |un |la |el |unas |unos |algo de )?(carne|vacio|chorizo|bondiola|costilla\\w*)\\b");
     private static final Pattern TORTAS = Pattern.compile("\\btortas? fritas?\\b|\\btortafritas?\\b");
     private static final Pattern TRUCO = Pattern.compile("\\b(truco|truquito|truquiado|un truco)\\b");
+    // "Dejemos el truco", "basta de truco", "no juego mas al truco": dejar la partida, no empezar otra.
+    private static final Pattern LEAVE_TRUCO = Pattern.compile("\\b(dej(?!a(me|nos)\\b)\\w*|termin\\w*|cort\\w*|basta|abandon\\w*|no (quiero )?jueg\\w* mas|no juguemos mas)\\b.*\\b(truco|partida)\\b");
     private static final Pattern STOP = Pattern.compile("\\b(basta|stop|cancela|para de|deja de|para ya)\\b|^\\s*(para|parar|frena|frenar)\\s*$");
     // Sin "aca" ni "vamos": "que haces aca?" o "vamos a plantar" no son una orden de seguir.
     private static final Pattern FOLLOW = Pattern.compile("\\b(seguime|segui|sigueme|veni|veni aca|ven aqui|ven aca|ven conmigo|follow|follow me|come here)\\b");
@@ -323,7 +325,7 @@ public final class OfflineRocco
     // carbon"), no tenerla perdida en el medio: "me encanta como cocinas" no es una orden de cocinar.
     private static final Pattern LEADING_FILLER = Pattern.compile(
             "^((che|dale(?! de comer)|porfa|por favor|bueno|ahora|ya|y|ey|oye|eh|a ver|tipo|mira),?\\s+)+");
-    private static final Pattern COMMAND_START = Pattern.compile("^(no me sigas|deja de|para|basta|stop|cancela\\w*"
+    private static final Pattern COMMAND_START = Pattern.compile("^(no me sigas|deja de|dejemos|terminemos|cortemos|abandon\\w*|para|basta|stop|cancela\\w*"
             + "|prende\\w*|apaga\\w*|termina\\w*|jugamos|juguemos|juga\\w*|truco|asado|asa|asame|tortas? fritas?"
             + "|segui\\w*|sigueme|veni\\w*|ven|vente|espera\\w*|quedate|quieto|senta\\w*|sientate|dormi\\w*|duerme\\w*|a mimir"
             + "|levanta\\w*|parate|ponete de pie|desperta\\w*|despierta\\w*|planta\\w*|sembra\\w*|siembra\\w*|cosecha\\w*|abri\\w*|cerra\\w*"
@@ -777,6 +779,10 @@ public final class OfflineRocco
         if (ASADO.matcher(text).find() && !OVEN.matcher(text).find())
         {
             return new Answer("", RoccoExpression.HAPPY, "asado", "");
+        }
+        if (LEAVE_TRUCO.matcher(text).find())
+        {
+            return new Answer("", RoccoExpression.SAD, "dejar_truco", "");
         }
         if (TRUCO.matcher(text).find())
         {
@@ -1959,6 +1965,8 @@ public final class OfflineRocco
                     "Que partido! Ganaron limpito."}),
             Map.entry("truco_game_referee", new String[]{
                     "Partido terminado! Buen truco, gente."}),
+            Map.entry("truco_not_playing", new String[]{
+                    "Si no estamos jugando, che."}),
             Map.entry("truco_abandon", new String[]{
                     "Bueno... otro dia la terminamos."}),
             Map.entry("truco_danger", new String[]{

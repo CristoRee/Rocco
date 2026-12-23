@@ -172,7 +172,7 @@ public final class RoccoActions
     }
 
     private static final java.util.Set<String> KNOWN_VERBS = java.util.Set.of(
-            "mate", "tomar_mate", "cebar_mate", "compartir_mate", "asado", "hacer_asado", "tortas_fritas", "parar_cocina", "jugar_truco", "truco", "aplaudir", "festejar", "bailar", "encantar", "recordar_lugar", "recordar", "olvidar_lugar", "olvidar", "ir_a", "llevar",
+            "mate", "tomar_mate", "cebar_mate", "compartir_mate", "asado", "hacer_asado", "tortas_fritas", "parar_cocina", "jugar_truco", "truco", "dejar_truco", "aplaudir", "festejar", "bailar", "encantar", "recordar_lugar", "recordar", "olvidar_lugar", "olvidar", "ir_a", "llevar",
             "criar", "alimentar", "alimentar_animales", "esquilar", "pescar", "comprar", "comerciar", "vender", "ordenar",
             "teletransportarse", "venir", "aparecer",
             "plantar", "sembrar", "cosechar", "cuidar_huerta", "cuidar", "cuidar_animales", "cuidar_casa", "cuidar_todo", "arar", "cofre_cosecha", "craftear", "fabricar",
@@ -227,6 +227,13 @@ public final class RoccoActions
             case "tortas_fritas" -> { if (player != null) { rocco.cooking().startTortas(player); } yield SAID; }
             case "parar_cocina" -> stopCooking(rocco);
             case "jugar_truco", "truco" -> truco(rocco, player);
+            case "dejar_truco" -> {
+                if (player == null || !com.cristoree.rocco.truco.TrucoSession.leave(player))
+                {
+                    rocco.sayLine(com.cristoree.rocco.entity.RoccoExpression.SMUG, "truco_not_playing");
+                }
+                yield SAID;
+            }
             case "aplaudir" -> celebrate(rocco, player, RoccoTask.CLAPPING);
             case "festejar" -> celebrate(rocco, player, RoccoTask.CELEBRATING);
             case "bailar" -> dance(rocco, player);

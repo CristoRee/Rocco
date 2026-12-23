@@ -15,7 +15,7 @@ import {
 import { closeLid } from "./lid.js";
 import { shareMate } from "./share.js";
 import { startAsado, startTortas, stopCooking } from "./cooking.js";
-import { inviteTruco } from "./truco/session.js";
+import { inviteTruco, leaveTruco } from "./truco/session.js";
 import { doWork } from "./work.js";
 import { askDown, askForWolf, hopOff } from "./travel.js";
 import { callGrave, tellWhere } from "./grave.js";
@@ -232,6 +232,9 @@ export function doVerb(rocco, player, verb, arg) {
     case "jugar_truco":
     case "truco":
       inviteTruco(rocco, player);
+      return;
+    case "dejar_truco":
+      if (!leaveTruco(player)) say(rocco, line("truco_not_playing"), "smug");
       return;
     case "sentarse":
       if (rt(rocco).pose === "sleep") standUp(rocco);

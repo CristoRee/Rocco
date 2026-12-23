@@ -66,6 +66,8 @@ export function workOrder(rocco, text) {
   if (P.TORTAS.test(text)) return act("", "happy", "tortas_fritas");
   // Si nombra el horno, va al horno ("cocina la carne en el horno").
   if (P.ASADO.test(text) && !P.OVEN.test(text)) return act("", "happy", "asado");
+  // "Dejemos el truco" termina la partida; no arranca otra.
+  if (P.LEAVE_TRUCO.test(text)) return act("", "sad", "dejar_truco");
   if (P.TRUCO.test(text)) return act("", "cheer", "jugar_truco");
   if ((m = P.COOK.exec(text))) return act("cook_ack", "happy", "cocinar", m[2].replace(P.OVEN, " ").trim());
   if ((m = P.TAKE.exec(text)) && named(m[2])) return act("fetch_ack", "happy", "agarrar", m[2].trim());

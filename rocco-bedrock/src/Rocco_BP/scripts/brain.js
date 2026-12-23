@@ -432,7 +432,7 @@ const KNOWN = new Set(["plantar", "sembrar", "cosechar", "arar", "cuidar_huerta"
   "mate", "cebar_mate", "aplaudir", "festejar", "bailar", "saludar", "recordar_lugar", "olvidar_lugar", "ir_a", "llevar", "criar", "alimentar", "alimentar_animales", "esquilar",
   "pescar", "ordenar", "teletransportarse", "venir", "aparecer", "abrir", "comer", "tragar", "seguir", "esperar", "quedarse", "sentarse", "dormir", "levantarse", "parar",
   "tomar_roco_cola", "equipar", "desequipar", "comer_cofre_ender", "tomar_pocion", "beber", "atacar", "pelear", "disparar", "dar_cola", "quitar_mochila", "montar_lobo", "bajar",
-  "asado", "tortas_fritas", "parar_cocina", "jugar_truco", "truco", "comprar", "vender"]);
+  "asado", "tortas_fritas", "parar_cocina", "jugar_truco", "truco", "dejar_truco", "comprar", "vender"]);
 const ALIAS = { tomar_mate: "mate", compartir_mate: "cebar_mate", hacer_asado: "asado", cancelar: "parar", despertarse: "levantarse", roco_cola: "tomar_roco_cola" };
 
 /** "@smug [sarcastic] Que te crees?\n#accion: bailar" -> cara, texto del chat, texto de la voz y orden. */

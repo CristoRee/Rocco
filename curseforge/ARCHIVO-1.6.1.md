@@ -29,6 +29,7 @@ Changes since 1.6.0.
 - **If you asked for mate with monsters nearby** he said "Let me get to solid ground". Now he says the monsters have to go first.
 - **The thermos in his hand:** when pouring or drinking mate, it sat a bit behind him, going through his arm. Now he holds it by the handle, in front.
 - **"Parate"** ("stand up", also in English) now gets him up when he's sitting or asleep; before he only understood "levantate".
+- **"Dejemos el truco"** ("let's stop the truco"; also "terminemos", "cortemos", "basta de truco") ends the game. Before, it was read as "play truco" and, since you were already playing, nothing happened; the only way out was standing up from the chair.
 - **"Cociná la carne en el horno"** ("cook the meat in the furnace") started an asado. Now he uses the furnace, as you asked.
 - **When he finished looking after the house** with nothing left to put away, he said there was no chest. Not anymore.
 
@@ -65,5 +66,6 @@ Cambios desde la 1.6.0.
 - **Si le pedías mate con monstruos cerca** te decía "Dejame llegar a tierra firme". Ahora te dice que primero hay que sacar a los bichos.
 - **El termo en la mano:** cuando ceba o toma mate, le quedaba un poco atrás, atravesándole el brazo. Ahora lo agarra de la manija, adelante.
 - **"Parate"** (y "ponete de pie") ahora lo levanta cuando está sentado o dormido; antes solo entendía "levantate".
+- **"Dejemos el truco"** (o "terminemos", "cortemos", "basta de truco") deja la partida. Antes lo tomaba como "jugar al truco" y, como ya estaban jugando, no hacía nada; la única forma de dejarla era levantarse de la silla.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.

@@ -273,6 +273,17 @@ for (let i = 0; i < 20 * 60 * 25; i++) {
 check("la partida termina (" + truco.plays + " jugadas tuyas, " + truco.mates + " mates)", ended);
 check("alguien gano", log.messages.some((m) => m.includes("gui.rocco.truco.won")));
 check("se guardo la mesa", overworld.getEntities({ type: "rocco:truco_carta" }).length === 0 && overworld.getEntities({ type: "rocco:truco_silla" }).length === 0);
+// "Dejemos el truco" a mitad de partida la termina; sin partida, no arranca otra.
+say(p, "jugamos un truco?");
+await run(200);
+const enJuego = overworld.getEntities({ type: "rocco:truco_mesa" }).length === 1;
+say(p, "rocco dejemos el truco");
+await run(40);
+check("dejemos el truco: deja la partida", enJuego && overworld.getEntities({ type: "rocco:truco_mesa" }).length === 0 && log.messages.some((m) => m.includes("gui.rocco.truco.left")));
+const antes = log.messages.length;
+say(p, "rocco dejemos el truco");
+await run(10);
+check("dejemos el truco: sin partida no arma la mesa", overworld.getEntities({ type: "rocco:truco_mesa" }).length === 0 && log.messages.length > antes);
 check("Rocco se levanto", rocco.events.lastIndexOf("rocco:unseat") > rocco.events.lastIndexOf("rocco:seat"));
 ui.respond = () => ({ canceled: true });
 

@@ -571,6 +571,16 @@ export function sweepOrphans() {
   }
 }
 
+/** "Dejemos el truco": la partida de ese jugador termina. false si no estaba jugando. */
+export function leaveTruco(player) {
+  const s = [...sessions.values()].find((x) => x.player.id === player.id);
+  if (!s) return false;
+  tell(s, { translate: "gui.rocco.truco.left" });
+  say(s.rocco, line("truco_abandon"), "sad");
+  end(s);
+  return true;
+}
+
 export function endAllFor(player) {
   for (const s of [...sessions.values()]) if (s.player.id === player.id) end(s);
 }
