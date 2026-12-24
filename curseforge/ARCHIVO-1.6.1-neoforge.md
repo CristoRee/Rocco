@@ -12,6 +12,8 @@ Includes everything from Rocco 1.6.1:
 - **Creepers ignore him:** he fights them, and they never chase him or explode because of him. With you, as always.
 - **Much faster when the AI gets stuck:** if a model is overloaded or slow, he switches to a fast one right away.
 - **When the voice fails, you know why:** a clear yellow message, once per problem, and `/rocco ia` shows the voice and mic status.
+- **Tortas fritas:** the dough shrinks little by little, each time Rocco takes a piece, and is gone with the last one.
+- **AI answers no longer get cut off mid-sentence:** if the model runs out of room, Rocco asks again with more room and says the whole answer; if it still doesn't fit, he says only the complete sentences.
 
 ---
 
@@ -29,3 +31,5 @@ Trae todo lo de Rocco 1.6.1:
 - **Los creepers lo ignoran:** él los ataca, y ellos nunca lo persiguen ni explotan por él. Con vos, como siempre.
 - **Mucho más rápido cuando la IA se traba:** si un modelo está saturado o lento, cambia enseguida a uno rápido.
 - **Cuando la voz falla, se entiende por qué:** un aviso amarillo claro, una sola vez por problema, y `/rocco ia` muestra cómo están la voz y el micrófono.
+- **Las tortas fritas:** la masa se achica de a poco, cada vez que Rocco agarra un pedazo, y se termina con el último.
+- **Las respuestas de la IA ya no se cortan a mitad de frase:** si el modelo se queda sin lugar, Rocco le vuelve a preguntar con más lugar y dice la respuesta entera; si igual no alcanza, dice solo las frases completas.
