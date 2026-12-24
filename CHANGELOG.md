@@ -36,6 +36,10 @@
 - **Respuestas de la IA cortadas a mitad de frase** ("Hola, Yen"): si el modelo se quedaba sin lugar para contestar (los que razonan, como los Gemini 3, gastan parte pensando), Rocco decía lo que alcanzó a escribir. Ahora le vuelve a preguntar con más lugar y dice la respuesta entera; si igual no alcanza, dice solo las frases completas.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.
+- **Las mochilas parpadeaban:** las texturas de la mochila (sobre todo la negra) cambiaban de un cuadro a otro, porque varias caras quedaban en el mismo lugar. Ahora siempre se ve la misma. Tampoco aparece más la rayita clara que titilaba entre la cabeza y el cuerpo.
+- **26.3: en el truco no se podía tocar nada** (las cartas ni los botones), y tampoco el panel de apariencia del equipo: el juego cambió el número del clic izquierdo.
+- **26.3: algunas sillas del truco aparecían de espaldas o de costado** (y Rocco parecía atravesar la suya). Ahora todas miran a la mesa.
+- **26.3: la boca titilaba** después de que Rocco hablaba.
 
 ## 1.6.0
 

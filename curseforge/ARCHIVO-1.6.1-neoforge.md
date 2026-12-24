@@ -14,6 +14,7 @@ Includes everything from Rocco 1.6.1:
 - **When the voice fails, you know why:** a clear yellow message, once per problem, and `/rocco ia` shows the voice and mic status.
 - **Tortas fritas:** the dough shrinks little by little, each time Rocco takes a piece, and is gone with the last one.
 - **AI answers no longer get cut off mid-sentence:** if the model runs out of room, Rocco asks again with more room and says the whole answer; if it still doesn't fit, he says only the complete sentences.
+- **Flickering backpacks:** the backpack textures (especially the black one) changed from one frame to the next, because several faces sat in the same spot. Now the same one always shows. The thin light line that flickered between his head and body is gone too.
 
 ---
 
@@ -33,3 +34,4 @@ Trae todo lo de Rocco 1.6.1:
 - **Cuando la voz falla, se entiende por qué:** un aviso amarillo claro, una sola vez por problema, y `/rocco ia` muestra cómo están la voz y el micrófono.
 - **Las tortas fritas:** la masa se achica de a poco, cada vez que Rocco agarra un pedazo, y se termina con el último.
 - **Las respuestas de la IA ya no se cortan a mitad de frase:** si el modelo se queda sin lugar, Rocco le vuelve a preguntar con más lugar y dice la respuesta entera; si igual no alcanza, dice solo las frases completas.
+- **Las mochilas parpadeaban:** las texturas de la mochila (sobre todo la negra) cambiaban de un cuadro a otro, porque varias caras quedaban en el mismo lugar. Ahora siempre se ve la misma. Tampoco aparece más la rayita clara que titilaba entre la cabeza y el cuerpo.

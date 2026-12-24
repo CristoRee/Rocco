@@ -35,6 +35,7 @@ Changes since 1.6.0.
 - **AI answers cut off mid-sentence** ("Hello, Yen"): when the model ran out of room to answer (the ones that reason, like Gemini 3, spend part of it thinking), Rocco said whatever it had written so far. Now he asks again with more room and says the whole answer; if it still doesn't fit, he says only the complete sentences.
 - **"Cociná la carne en el horno"** ("cook the meat in the furnace") started an asado. Now he uses the furnace, as you asked.
 - **When he finished looking after the house** with nothing left to put away, he said there was no chest. Not anymore.
+- **Flickering backpacks:** the backpack textures (especially the black one) changed from one frame to the next, because several faces sat in the same spot. Now the same one always shows. The thin light line that flickered between his head and body is gone too.
 
 ---
 
@@ -75,3 +76,4 @@ Cambios desde la 1.6.0.
 - **Respuestas de la IA cortadas a mitad de frase** ("Hola, Yen"): si el modelo se quedaba sin lugar para contestar (los que razonan, como los Gemini 3, gastan parte pensando), Rocco decía lo que alcanzó a escribir. Ahora le vuelve a preguntar con más lugar y dice la respuesta entera; si igual no alcanza, dice solo las frases completas.
 - **"Cociná la carne en el horno"** iba al asado. Ahora usa el horno, como le pediste.
 - **Cuando terminaba de cuidar la casa** y no le quedaba nada por guardar, decía que no había cofre. Ya no.
+- **Las mochilas parpadeaban:** las texturas de la mochila (sobre todo la negra) cambiaban de un cuadro a otro, porque varias caras quedaban en el mismo lugar. Ahora siempre se ve la misma. Tampoco aparece más la rayita clara que titilaba entre la cabeza y el cuerpo.
