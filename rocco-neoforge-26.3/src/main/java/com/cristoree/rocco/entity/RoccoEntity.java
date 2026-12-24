@@ -5713,11 +5713,20 @@ public class RoccoEntity extends PathfinderMob implements GeoEntity, MenuProvide
         // este juego) y mientras canta. Nunca con la boca ocupada comiendo o tomando.
         controllers.add(new AnimationController<>("mouth", 0, state ->
                 (isTalking() || SPEAKING_HOOK.test(this) || getActiveTask().singing()) && !mouthBusy()
-                        ? state.setAndContinue(TALK) : PlayState.STOP));
+                        ? state.setAndContinue(TALK) : stopNow(state)));
 
         controllers.add(new AnimationController<>("blink", 0, state ->
                 getRoccoState().isInert() || shownExpression().eyesClosed() || getActiveTask().consuming()
-                        ? PlayState.STOP : state.setAndContinue(BLINK)));
+                        ? stopNow(state) : state.setAndContinue(BLINK)));
+    }
+
+    // En GeckoLib 5 devolver STOP no corta la animacion: la deja seguir, y una que se repite (hablar,
+    // parpadear) sigue para siempre; la sonrisa quedaba prendiendo y apagando despues de hablar.
+    // Asi se corta en seco, como en GeckoLib 4.
+    private static PlayState stopNow(AnimationTest<?> state)
+    {
+        state.controller().reset();
+        return PlayState.STOP;
     }
 
     private PlayState mainAnimation(AnimationTest<RoccoEntity> state)
