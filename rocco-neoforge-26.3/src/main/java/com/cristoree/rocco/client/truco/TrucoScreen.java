@@ -588,7 +588,8 @@ public final class TrucoScreen extends Screen
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (button == 0)
+        // En 26.3 (SDL) el clic izquierdo es el 1, no el 0: con el numero fijo no andaba ningun clic.
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT)
         {
             for (int i = this.hits.size() - 1; i >= 0; i--)
             {

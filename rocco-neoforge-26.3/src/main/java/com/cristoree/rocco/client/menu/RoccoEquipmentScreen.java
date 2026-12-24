@@ -184,11 +184,11 @@ public class RoccoEquipmentScreen extends AbstractContainerScreen<RoccoEquipment
         if (insideLook(mouseX, mouseY))
         {
             int row = lookRowAt(mouseX, mouseY);
-            if (row >= 0 && button == 0 && !lookLocked(row))
+            if (row >= 0 && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && !lookLocked(row))
             {
                 pickLook(row);
             }
-            else if (button == 0 && overRemove(mouseX, mouseY) && canRemove())
+            else if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && overRemove(mouseX, mouseY) && canRemove())
             {
                 this.swallowRelease = true;
                 removeBackpack();

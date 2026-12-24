@@ -7,8 +7,6 @@ import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.BoneSnapshots;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.resources.Identifier;
@@ -18,7 +16,6 @@ public final class TrucoChairRenderer extends GeoEntityRenderer<TrucoChairEntity
 {
     public static final class State extends EntityRenderState implements GeoRenderState
     {
-        float yaw;
         boolean forRocco;
     }
 
@@ -38,17 +35,11 @@ public final class TrucoChairRenderer extends GeoEntityRenderer<TrucoChairEntity
     public void addRenderData(TrucoChairEntity chair, Void relatedObject, State state, float partialTick)
     {
         super.addRenderData(chair, relatedObject, state, partialTick);
-        state.yaw = chair.getYRot();
         state.forRocco = chair.forRocco();
     }
 
-    // No es un ser vivo: GeckoLib no la gira sola. Mira hacia donde la puso la partida.
-    @Override
-    protected void applyRotations(RenderPassInfo<State> info, PoseStack poseStack, float nativeScale)
-    {
-        super.applyRotations(info, poseStack, nativeScale);
-        poseStack.rotateDegrees(Axis.YP, -info.renderState().yaw);
-    }
+    // No hace falta girarla: GeckoLib 5 gira sola a las entidades que no son seres vivos (180 - su giro),
+    // igual que a Rocco. Girarla otra vez dejaba de espaldas o de costado a las sillas que no miran al norte.
 
     @Override
     public void adjustModelBonesForRender(RenderPassInfo<State> info, BoneSnapshots snapshots)

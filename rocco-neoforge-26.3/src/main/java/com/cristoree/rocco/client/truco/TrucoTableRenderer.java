@@ -20,7 +20,6 @@ import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.BoneSnapshots;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
-import com.mojang.math.Axis;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -73,12 +72,7 @@ public final class TrucoTableRenderer extends GeoEntityRenderer<TrucoTableEntity
         state.size = table.size();
     }
 
-    @Override
-    protected void applyRotations(RenderPassInfo<State> info, PoseStack poseStack, float nativeScale)
-    {
-        super.applyRotations(info, poseStack, nativeScale);
-        poseStack.rotateDegrees(Axis.YP, -info.renderState().yaw);
-    }
+    // GeckoLib 5 ya la gira (180 - su giro): girarla otra vez la dejaba torcida respecto de las cartas.
 
     // Solo la mesa del tamaño de esta partida.
     @Override
