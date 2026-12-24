@@ -33,6 +33,7 @@ Para los tres:
 - **Entorno:** Client y Server (va en los dos).
 - **El jar que termina en `-slim` no se sube.**
 - En cada archivo se marca **solo su versión del juego**. En el de 1.21.1 y el de 26.3, el loader es **NeoForge**, no Forge.
+- **GeckoLib:** en el formulario de cada archivo, sección **Relations** (o "Related projects"), buscá GeckoLib y marcalo como **Required Dependency**. Se hace en cada archivo, aunque ya lo hayas puesto en otro. CurseForge no deja elegir la versión de GeckoLib: enlaza el proyecto y el launcher baja solo la que corresponde a la versión del juego y al loader. Las versiones de la tabla son solo para que sepas cuál es la mínima.
 - **Antes de subir, actualizá la descripción del proyecto** con el `DESCRIPCION.md` nuevo. Ahora trae la tabla de las tres versiones y el aviso de la versión Bedrock.
 
 Si los jars no están, se arman con `gradlew build` dentro de cada carpeta. Hace falta el Java de cada una (17, 21 y 25).
